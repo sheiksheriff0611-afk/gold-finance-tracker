@@ -173,7 +173,7 @@ def shift_history_view(request):
             else:
                 qs = qs.filter(employee__employee_id=emp_id)
     elif user.role == 'COORDINATOR':
-        qs = qs.filter(employee__assigned_coordinator=user)
+        qs = qs.filter(Q(employee__assigned_coordinator=user) | Q(employee=user))
         if emp_id:
             if str(emp_id).isdigit():
                 qs = qs.filter(employee_id=int(emp_id))
@@ -275,7 +275,7 @@ def live_locations_view(request):
     if user.role == 'ADMIN' or user.is_superuser:
         qs = qs.filter(Q(role='SALES_EXECUTIVE') | Q(is_working=True) | Q(id=user.id))
     elif user.role == 'COORDINATOR':
-        qs = qs.filter(assigned_coordinator=user, role='SALES_EXECUTIVE')
+        qs = qs.filter(Q(assigned_coordinator=user, role='SALES_EXECUTIVE') | Q(id=user.id))
     else:
         qs = qs.filter(id=user.id)
 

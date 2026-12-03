@@ -241,13 +241,13 @@ const CustomerVisits = () => {
                 <th className="py-3 px-3">GPS Location</th>
                 <th className="py-3 px-3">Visit Status</th>
                 <th className="py-3 px-3">Remarks</th>
-                {isAdmin && <th className="py-3 px-3 text-right">Admin Actions</th>}
+                {(isAdmin || isCoordinator) && <th className="py-3 px-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2c5b]/60">
               {visits.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 8 : 7} className="py-8 text-center text-slate-400">
+                  <td colSpan={(isAdmin || isCoordinator) ? 8 : 7} className="py-8 text-center text-slate-400">
                     No customer visits recorded yet.
                   </td>
                 </tr>
@@ -303,7 +303,7 @@ const CustomerVisits = () => {
                     <td className="py-3 px-3 text-slate-400 max-w-[200px] truncate">
                       {v.remarks || '—'}
                     </td>
-                    {isAdmin && (
+                    {(isAdmin || isCoordinator) && (
                       <td className="py-3 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button

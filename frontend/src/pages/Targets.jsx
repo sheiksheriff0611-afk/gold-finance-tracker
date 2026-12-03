@@ -317,7 +317,7 @@ const Targets = () => {
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
-                          {isAdmin && (
+                          {(isAdmin || isCoordinator) && (
                             <button
                               onClick={() => handleDelete(t.id)}
                               className="p-1.5 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 transition cursor-pointer"

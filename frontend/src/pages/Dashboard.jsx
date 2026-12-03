@@ -92,7 +92,7 @@ const Dashboard = ({ setCurrentTab }) => {
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Refresh Stats</span>
             </button>
-            {isAdmin && (
+            {(isAdmin || isCoordinator) && (
               <>
                 <button
                   onClick={() => setCurrentTab('approvals')}

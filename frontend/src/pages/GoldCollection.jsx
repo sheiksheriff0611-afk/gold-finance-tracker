@@ -115,11 +115,15 @@ const GoldCollection = () => {
     } else if (actionType === 'APPROVE') {
       setActionBusy(true);
       try {
-        await api.post('/collections/approve/', { type: 'GOLD', id: item.id, remarks: 'Approved by Admin' });
+        await api.post('/collections/approve/', {
+          type: 'GOLD',
+          id: item.id,
+          remarks: isAdmin ? 'Approved by Admin' : 'Verified weight, purity, and receipt proof by Coordinator'
+        });
         setPhotoViewerOpen(false);
         fetchCollections();
       } catch (err) {
-        alert(err.response?.data?.error || 'Failed to approve gold collection.');
+        alert(err.response?.data?.error || 'Failed to authorize gold collection.');
       } finally {
         setActionBusy(false);
       }
@@ -1120,9 +1124,10 @@ const GoldCollection = () => {
             </div>
 
             <div className="pt-3 border-t border-[#1a2c5b] flex flex-wrap items-center justify-between gap-2">
-              {isAdmin && (
+              {(isAdmin || isCoordinator) && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {['PENDING', 'VERIFIED'].includes(viewerItem.approval_status) && (
+                  {(viewerItem.approval_status === 'PENDING' || (viewerItem.approval_status === 'VERIFIED' && isAdmin)) &&
+                    !(isCoordinator && viewerItem.employee === user?.id) && (
                     <>
                       <button
                         type="button"
@@ -1131,7 +1136,7 @@ const GoldCollection = () => {
                         className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>{viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve'}</span>
+                        <span>{isAdmin ? (viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve') : 'Verify Record'}</span>
                       </button>
                       <button
                         type="button"
@@ -1143,6 +1148,11 @@ const GoldCollection = () => {
                         <span>Reject</span>
                       </button>
                     </>
+                  )}
+                  {isCoordinator && viewerItem.employee === user?.id && viewerItem.approval_status === 'PENDING' && (
+                    <span className="text-[11px] text-amber-300/90 italic">
+                      Submitted by you — Admin approval required
+                    </span>
                   )}
                   {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
                     <button

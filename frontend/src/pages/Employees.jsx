@@ -880,7 +880,7 @@ const Employees = () => {
                               <History className="w-3.5 h-3.5 text-amber-400" />
                               <span>History</span>
                             </button>
-                            {isAdmin && (
+                            {(isAdmin || (isCoordinator && emp.assigned_coordinator === user?.id)) && (
                               <>
                                 <button
                                   onClick={() => openEditModal(emp)}
@@ -889,7 +889,7 @@ const Employees = () => {
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
                                 </button>
-                                {emp.id !== user?.id && (
+                                {isAdmin && emp.id !== user?.id && (
                                   <button
                                     onClick={() => handleDeleteEmployee(emp)}
                                     className="p-1.5 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 hover:text-white transition cursor-pointer"
@@ -1095,15 +1095,17 @@ const Employees = () => {
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => {
-                        setSelectedExecIds(workloadData.unassigned_executives.map(e => e.id));
-                        setReassignModalOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition"
-                    >
-                      Assign All Now
-                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => {
+                          setSelectedExecIds(workloadData.unassigned_executives.map(e => e.id));
+                          setReassignModalOpen(true);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition cursor-pointer"
+                      >
+                        Assign All Now
+                      </button>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1124,15 +1126,17 @@ const Employees = () => {
                           </button>
                           <p className="text-[10px] text-amber-400 font-mono">{e.employee_id}</p>
                         </div>
-                        <button
-                          onClick={() => {
-                            setSelectedExecIds([e.id]);
-                            setReassignModalOpen(true);
-                          }}
-                          className="px-2 py-1 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 text-[11px] font-semibold"
-                        >
-                          Assign →
-                        </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => {
+                              setSelectedExecIds([e.id]);
+                              setReassignModalOpen(true);
+                            }}
+                            className="px-2 py-1 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Assign →
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1977,7 +1981,7 @@ const Employees = () => {
                   </button>
                 )}
 
-                {isAdmin && selectedEmp?.id && (
+                {(isAdmin || (isCoordinator && selectedEmp?.assigned_coordinator === user?.id)) && selectedEmp?.id && (
                   <>
                     <button
                       type="button"
@@ -1990,7 +1994,7 @@ const Employees = () => {
                       <Edit2 className="w-3.5 h-3.5 text-red-400" />
                       <span>Edit Particulars</span>
                     </button>
-                    {selectedEmp.id !== user?.id && (
+                    {isAdmin && selectedEmp.id !== user?.id && (
                       <button
                         type="button"
                         onClick={() => handleDeleteEmployee(selectedEmp)}
@@ -2178,8 +2182,9 @@ const Employees = () => {
                       <label className="block text-slate-300 mb-1">Reporting Project Coordinator</label>
                       <select
                         value={formData.assigned_coordinator}
+                        disabled={!isAdmin}
                         onChange={(e) => setFormData({ ...formData, assigned_coordinator: e.target.value })}
-                        className="w-full px-3 py-2 rounded bg-[#070c18] border border-[#1a2c5b] text-white focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2 rounded bg-[#070c18] border border-[#1a2c5b] text-white focus:outline-none focus:border-amber-400 disabled:opacity-60"
                       >
                         <option value="">None / Unassigned</option>
                         {coordinators.map((c) => (
