@@ -156,8 +156,8 @@ const Navbar = ({ currentTab, setCurrentTab, setMobileOpen }) => {
 
         {/* Right: Actions */}
         <div className="flex items-center space-x-3">
-          {/* Sales Executive Field Shift Controls */}
-          {isSalesExecutive && (
+          {/* Field Shift & GPS Controls (Enabled for Admin, Coordinator, and Executive) */}
+          {user && (
             <div className="flex items-center space-x-2">
               {/* GPS status chip */}
               <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0c1222] border border-[#1a2749] text-[11px]">

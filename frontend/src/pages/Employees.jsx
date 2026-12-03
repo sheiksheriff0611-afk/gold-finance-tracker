@@ -30,7 +30,8 @@ import {
   ExternalLink,
   Navigation,
   IdCard,
-  X
+  X,
+  Trash2
 } from 'lucide-react';
 
 const DEFAULT_CITIES_BRANCHES = [
@@ -505,6 +506,24 @@ const Employees = () => {
     return `₹${Number(amt || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   };
 
+  const handleDeleteEmployee = async (emp) => {
+    if (!emp?.id || emp.id === user?.id) return;
+    const displayName = emp.first_name ? `${emp.first_name} ${emp.last_name || ''}` : emp.username;
+    if (!window.confirm(`Delete staff account "${displayName}" (${emp.employee_id || emp.username})? This action cannot be undone.`)) {
+      return;
+    }
+    try {
+      await api.delete(`/accounts/employees/${emp.id}/`);
+      setDetailModalOpen(false);
+      setSuccessMsg(`Staff record "${displayName}" removed successfully.`);
+      fetchEmployees();
+      fetchCoordinators();
+      if (activeTab === 'coordinators') fetchCoordinatorWorkload();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || err.response?.data?.error || 'Failed to delete employee record.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -520,7 +539,7 @@ const Employees = () => {
         </div>
 
         {isAdmin && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => {
                 setSelectedExecIds([]);
@@ -532,6 +551,14 @@ const Employees = () => {
             >
               <UserCheck className="w-4 h-4 text-amber-400" />
               <span>Reassign Coordinators</span>
+            </button>
+            <button
+              onClick={() => openAddModal('ADMIN')}
+              className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 text-white font-bold text-xs border border-red-400/30 shadow-md shadow-red-500/20 transition flex items-center gap-1.5 cursor-pointer"
+              title="Register a new Administrator with ADM-XXXX credentials"
+            >
+              <Shield className="w-4 h-4 text-red-200" />
+              <span>+ Add Admin</span>
             </button>
             <button
               onClick={() => openAddModal('COORDINATOR')}
@@ -854,13 +881,24 @@ const Employees = () => {
                               <span>History</span>
                             </button>
                             {isAdmin && (
-                              <button
-                                onClick={() => openEditModal(emp)}
-                                className="p-1.5 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 hover:text-amber-200 transition cursor-pointer"
-                                title="Edit Employee Particulars"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
+                              <>
+                                <button
+                                  onClick={() => openEditModal(emp)}
+                                  className="p-1.5 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 hover:text-amber-200 transition cursor-pointer"
+                                  title="Edit Employee Particulars"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                {emp.id !== user?.id && (
+                                  <button
+                                    onClick={() => handleDeleteEmployee(emp)}
+                                    className="p-1.5 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 hover:text-white transition cursor-pointer"
+                                    title="Delete Staff Record"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </>
                             )}
                           </div>
                         </td>
@@ -1940,17 +1978,29 @@ const Employees = () => {
                 )}
 
                 {isAdmin && selectedEmp?.id && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDetailModalOpen(false);
-                      openEditModal(selectedEmp);
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900/80 text-red-200 border border-red-500/40 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5 text-red-400" />
-                    <span>Edit Particulars</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailModalOpen(false);
+                        openEditModal(selectedEmp);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900/80 text-red-200 border border-red-500/40 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-red-400" />
+                      <span>Edit Particulars</span>
+                    </button>
+                    {selectedEmp.id !== user?.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEmployee(selectedEmp)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                        <span>Delete Staff</span>
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
 

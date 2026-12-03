@@ -5,12 +5,13 @@ from .models import User, EmployeeTarget
 
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
-    list_display = ('username', 'employee_id', 'role', 'phone', 'status', 'is_working', 'assigned_coordinator')
-    list_filter = ('role', 'status', 'is_working')
+    list_display = ('username', 'employee_id', 'role', 'city', 'branch', 'phone', 'status', 'is_working', 'assigned_coordinator')
+    list_filter = ('role', 'status', 'is_working', 'city')
     fieldsets = UserAdmin.fieldsets + (
         ('Employee Information', {
             'fields': (
-                'role', 'employee_id', 'phone', 'address', 'joining_date',
+                'role', 'employee_id', 'phone', 'emergency_contact', 'pan_or_aadhaar',
+                'address', 'city', 'branch', 'joining_date',
                 'assigned_coordinator', 'status', 'is_working',
                 'current_latitude', 'current_longitude', 'last_location_time',
                 'gps_enabled', 'device_info'

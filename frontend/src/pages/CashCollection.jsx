@@ -25,7 +25,8 @@ import {
   ArrowRight,
   Sparkles,
   QrCode,
-  DollarSign
+  DollarSign,
+  Trash2
 } from 'lucide-react';
 
 const CashCollection = () => {
@@ -57,6 +58,7 @@ const CashCollection = () => {
   // Modal: Details Viewer
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [viewerItem, setViewerItem] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -90,6 +92,47 @@ const CashCollection = () => {
       console.error('Failed to load cash collections:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAdminCashAction = async (actionType, item) => {
+    if (!item?.id) return;
+    if (actionType === 'REJECT') {
+      const remarks = window.prompt('Enter rejection remarks (mandatory):');
+      if (!remarks || !remarks.trim()) return;
+      setActionBusy(true);
+      try {
+        await api.post('/collections/reject/', { type: 'CASH', id: item.id, remarks: remarks.trim() });
+        setDetailModalOpen(false);
+        fetchCollections();
+      } catch (err) {
+        alert(err.response?.data?.error || 'Failed to reject cash collection.');
+      } finally {
+        setActionBusy(false);
+      }
+    } else if (actionType === 'APPROVE') {
+      setActionBusy(true);
+      try {
+        await api.post('/collections/approve/', { type: 'CASH', id: item.id, remarks: 'Approved by Admin' });
+        setDetailModalOpen(false);
+        fetchCollections();
+      } catch (err) {
+        alert(err.response?.data?.error || 'Failed to approve cash collection.');
+      } finally {
+        setActionBusy(false);
+      }
+    } else if (actionType === 'DELETE') {
+      if (!window.confirm(`Delete cash record ${item.receipt_number}?`)) return;
+      setActionBusy(true);
+      try {
+        await api.delete(`/collections/cash/${item.id}/`);
+        setDetailModalOpen(false);
+        fetchCollections();
+      } catch (err) {
+        alert(err.response?.data?.detail || err.response?.data?.[0] || 'Locked records cannot be deleted.');
+      } finally {
+        setActionBusy(false);
+      }
     }
   };
 
@@ -1038,10 +1081,48 @@ const CashCollection = () => {
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#1a2c5b] flex justify-end">
+            <div className="pt-3 border-t border-[#1a2c5b] flex flex-wrap items-center justify-between gap-2">
+              {isAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {['PENDING', 'VERIFIED'].includes(viewerItem.approval_status) && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleAdminCashAction('APPROVE', viewerItem)}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleAdminCashAction('REJECT', viewerItem)}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Reject</span>
+                      </button>
+                    </>
+                  )}
+                  {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdminCashAction('DELETE', viewerItem)}
+                      className="px-3.5 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               <button
                 onClick={() => setDetailModalOpen(false)}
-                className="px-5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs font-semibold transition cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs font-semibold transition cursor-pointer ml-auto"
               >
                 Close
               </button>

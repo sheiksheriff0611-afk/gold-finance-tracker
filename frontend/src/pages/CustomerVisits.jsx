@@ -13,7 +13,9 @@ import {
   CheckCircle,
   AlertCircle,
   Navigation,
-  FileText
+  FileText,
+  Edit2,
+  Trash2
 } from 'lucide-react';
 
 const CustomerVisits = () => {
@@ -26,6 +28,7 @@ const CustomerVisits = () => {
 
   // Modal
   const [modalOpen, setModalOpen] = useState(false);
+  const [editVisit, setEditVisit] = useState(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [locating, setLocating] = useState(false);
@@ -64,6 +67,7 @@ const CustomerVisits = () => {
   }, [search, statusFilter, purposeFilter]);
 
   const openAddModal = () => {
+    setEditVisit(null);
     setFormData({
       customer_name: '',
       customer_mobile: '',
@@ -77,6 +81,33 @@ const CustomerVisits = () => {
     });
     setErrorMsg('');
     setModalOpen(true);
+  };
+
+  const openEditVisitModal = (v) => {
+    setEditVisit(v);
+    setFormData({
+      customer_name: v.customer_name || '',
+      customer_mobile: v.customer_mobile || '',
+      customer_address: v.customer_address || '',
+      visit_datetime: v.visit_datetime ? new Date(v.visit_datetime).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+      latitude: v.latitude ? String(v.latitude) : '',
+      longitude: v.longitude ? String(v.longitude) : '',
+      visit_purpose: v.visit_purpose || 'GOLD_COLLECTION',
+      visit_status: v.visit_status || 'COMPLETED',
+      remarks: v.remarks || ''
+    });
+    setErrorMsg('');
+    setModalOpen(true);
+  };
+
+  const handleDeleteVisit = async (v) => {
+    if (!window.confirm(`Delete visit record for "${v.customer_name}"?`)) return;
+    try {
+      await api.delete(`/collections/visits/${v.id}/`);
+      fetchVisits();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to delete visit record.');
+    }
   };
 
   const handleDetectGps = () => {
@@ -114,7 +145,11 @@ const CustomerVisits = () => {
         latitude: formData.latitude ? parseFloat(formData.latitude) : null,
         longitude: formData.longitude ? parseFloat(formData.longitude) : null,
       };
-      await api.post('/collections/visits/', payload);
+      if (editVisit) {
+        await api.patch(`/collections/visits/${editVisit.id}/`, payload);
+      } else {
+        await api.post('/collections/visits/', payload);
+      }
       setModalOpen(false);
       fetchVisits();
     } catch (err) {
@@ -206,12 +241,13 @@ const CustomerVisits = () => {
                 <th className="py-3 px-3">GPS Location</th>
                 <th className="py-3 px-3">Visit Status</th>
                 <th className="py-3 px-3">Remarks</th>
+                {isAdmin && <th className="py-3 px-3 text-right">Admin Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2c5b]/60">
               {visits.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-400">
+                  <td colSpan={isAdmin ? 8 : 7} className="py-8 text-center text-slate-400">
                     No customer visits recorded yet.
                   </td>
                 </tr>
@@ -267,6 +303,26 @@ const CustomerVisits = () => {
                     <td className="py-3 px-3 text-slate-400 max-w-[200px] truncate">
                       {v.remarks || '—'}
                     </td>
+                    {isAdmin && (
+                      <td className="py-3 px-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => openEditVisitModal(v)}
+                            className="p-1.5 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 transition cursor-pointer"
+                            title="Edit Visit"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteVisit(v)}
+                            className="p-1.5 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 transition cursor-pointer"
+                            title="Delete Visit"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -281,7 +337,7 @@ const CustomerVisits = () => {
           <div className="w-full max-w-lg bg-[#0b1329] border border-[#1a2c5b] rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-1 flex items-center gap-2">
               <CalendarCheck className="w-5 h-5 text-amber-400" />
-              <span>Record Customer Field Visit</span>
+              <span>{editVisit ? 'Edit Customer Field Visit' : 'Record Customer Field Visit'}</span>
             </h3>
             <p className="text-xs text-slate-400 mb-4">
               Enter customer particulars and tag real-time GPS coordinates.
@@ -443,7 +499,7 @@ const CustomerVisits = () => {
                   disabled={saving}
                   className="px-4 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-bold shadow-md shadow-amber-500/20 hover:from-amber-400 transition cursor-pointer"
                 >
-                  {saving ? 'Saving...' : 'Submit Visit Log'}
+                  {saving ? 'Saving...' : (editVisit ? 'Update Visit Log' : 'Submit Visit Log')}
                 </button>
               </div>
             </form>

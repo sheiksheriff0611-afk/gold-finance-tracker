@@ -118,8 +118,8 @@ const Sidebar = ({ currentTab, setCurrentTab, mobileOpen, setMobileOpen }) => {
           })}
         </nav>
 
-        {/* Live GPS Telemetry Indicator */}
-        {isSalesExecutive && (
+        {/* Live GPS Telemetry Indicator (Enabled for Admin, Coordinator, and Executive) */}
+        {user && (
           <div className="p-3 mx-3 mb-3 rounded-lg bg-[#0d1736] border border-[#1a2c5b] text-[11px]">
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="flex items-center gap-1.5">

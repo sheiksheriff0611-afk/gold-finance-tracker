@@ -24,7 +24,8 @@ import {
   Image as ImageIcon,
   Check,
   AlertTriangle,
-  FileText
+  FileText,
+  Trash2
 } from 'lucide-react';
 
 const GoldCollection = () => {
@@ -46,6 +47,7 @@ const GoldCollection = () => {
   // Photo viewer modal
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [viewerItem, setViewerItem] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -92,6 +94,47 @@ const GoldCollection = () => {
       console.error('Failed to load gold collections:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAdminGoldAction = async (actionType, item) => {
+    if (!item?.id) return;
+    if (actionType === 'REJECT') {
+      const remarks = window.prompt('Enter rejection remarks (mandatory):');
+      if (!remarks || !remarks.trim()) return;
+      setActionBusy(true);
+      try {
+        await api.post('/collections/reject/', { type: 'GOLD', id: item.id, remarks: remarks.trim() });
+        setPhotoViewerOpen(false);
+        fetchCollections();
+      } catch (err) {
+        alert(err.response?.data?.error || 'Failed to reject gold collection.');
+      } finally {
+        setActionBusy(false);
+      }
+    } else if (actionType === 'APPROVE') {
+      setActionBusy(true);
+      try {
+        await api.post('/collections/approve/', { type: 'GOLD', id: item.id, remarks: 'Approved by Admin' });
+        setPhotoViewerOpen(false);
+        fetchCollections();
+      } catch (err) {
+        alert(err.response?.data?.error || 'Failed to approve gold collection.');
+      } finally {
+        setActionBusy(false);
+      }
+    } else if (actionType === 'DELETE') {
+      if (!window.confirm(`Delete gold record ${item.receipt_number}?`)) return;
+      setActionBusy(true);
+      try {
+        await api.delete(`/collections/gold/${item.id}/`);
+        setPhotoViewerOpen(false);
+        fetchCollections();
+      } catch (err) {
+        alert(err.response?.data?.detail || err.response?.data?.[0] || 'Locked records cannot be deleted.');
+      } finally {
+        setActionBusy(false);
+      }
     }
   };
 
@@ -1076,10 +1119,48 @@ const GoldCollection = () => {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#1a2c5b] flex justify-end">
+            <div className="pt-3 border-t border-[#1a2c5b] flex flex-wrap items-center justify-between gap-2">
+              {isAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {['PENDING', 'VERIFIED'].includes(viewerItem.approval_status) && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleAdminGoldAction('APPROVE', viewerItem)}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleAdminGoldAction('REJECT', viewerItem)}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Reject</span>
+                      </button>
+                    </>
+                  )}
+                  {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdminGoldAction('DELETE', viewerItem)}
+                      className="px-3.5 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               <button
                 onClick={() => setPhotoViewerOpen(false)}
-                className="px-5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs font-semibold transition cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs font-semibold transition cursor-pointer ml-auto"
               >
                 Close
               </button>

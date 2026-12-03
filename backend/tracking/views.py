@@ -273,7 +273,7 @@ def live_locations_view(request):
     qs = User.objects.filter(status='ACTIVE')
 
     if user.role == 'ADMIN' or user.is_superuser:
-        qs = qs.filter(role='SALES_EXECUTIVE')
+        qs = qs.filter(Q(role='SALES_EXECUTIVE') | Q(is_working=True) | Q(id=user.id))
     elif user.role == 'COORDINATOR':
         qs = qs.filter(assigned_coordinator=user, role='SALES_EXECUTIVE')
     else:

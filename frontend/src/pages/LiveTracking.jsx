@@ -111,9 +111,9 @@ const LiveTracking = () => {
     }
   };
 
-  // 2. Fetch Active Shift for Sales Executive & Start Live Timer
+  // 2. Fetch Active Shift for Current User & Start Live Timer
   const fetchActiveShift = async () => {
-    if (!isSalesExecutive && !user?.is_working) return;
+    if (!user) return;
     try {
       const res = await api.get('/tracking/active-shift/');
       if (res.data.is_active && res.data.shift) {
@@ -146,7 +146,7 @@ const LiveTracking = () => {
 
   // 3. Automated Background GPS Pinger (every 30 seconds while shift is active)
   useEffect(() => {
-    if (!user?.is_working || !isSalesExecutive) return;
+    if (!user?.is_working) return;
 
     const pingLocation = () => {
       if (!('geolocation' in navigator)) return;
@@ -185,7 +185,7 @@ const LiveTracking = () => {
     pingLocation();
     const interval = setInterval(pingLocation, 30000);
     return () => clearInterval(interval);
-  }, [user?.is_working, isSalesExecutive, batteryLevel]);
+  }, [user?.is_working, batteryLevel]);
 
   // 4. Fetch Live Locations for All / Assigned Field Staff
   const fetchLiveLocations = async () => {
@@ -527,8 +527,8 @@ const LiveTracking = () => {
         </div>
       </div>
 
-      {/* SALES EXECUTIVE: Dedicated Shift Telemetry Control Hub */}
-      {isSalesExecutive && (
+      {/* FIELD SHIFT TELEMETRY CONTROL HUB (Enabled for Admin, Coordinator, and Sales Executive) */}
+      {user && (
         <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#0c1530] via-[#0b1329] to-[#070c18] border border-amber-500/30 shadow-xl space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#1a2c5b]/80">
             {/* Status & Shift Info */}
