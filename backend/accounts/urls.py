@@ -1,7 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
-    login_view, me_view, update_profile_view, change_password_view,
+    login_view, me_view, sync_version_view, update_profile_view, change_password_view,
     EmployeeViewSet, coordinator_list_view, reassign_coordinator_view,
     coordinator_workload_view, employee_history_view,
     EmployeeTargetViewSet, dashboard_stats_view, cities_branches_view,
@@ -16,6 +16,7 @@ urlpatterns = [
     path('login/', login_view, name='login'),
     path('setup-admin/', setup_admin_view, name='setup-admin'),
     path('me/', me_view, name='me'),
+    path('sync-version/', sync_version_view, name='sync-version'),
     path('profile/', update_profile_view, name='update-profile'),
     path('change-password/', change_password_view, name='change-password'),
     path('coordinators/', coordinator_list_view, name='coordinators'),

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api from '../api';
 import GpsMap from '../components/GpsMap';
 import {
@@ -200,9 +201,9 @@ const LiveTracking = () => {
   };
 
   // 5. Fetch Breadcrumbs, Visits, and Collections for an employee
-  const fetchBreadcrumbs = async (empId, date) => {
+  const fetchBreadcrumbs = async (empId, date, silent = false) => {
     if (!empId) return;
-    setLoadingTrail(true);
+    if (!silent) setLoadingTrail(true);
     try {
       const res = await api.get(`/tracking/breadcrumbs/${empId}/?date=${date}`);
       setBreadcrumbs(res.data.breadcrumbs || []);
@@ -216,26 +217,37 @@ const LiveTracking = () => {
       setGoldCollections([]);
       setCashCollections([]);
     } finally {
-      setLoadingTrail(false);
+      if (!silent) setLoadingTrail(false);
     }
   };
 
   // 6. Fetch Shift History (Tab 2)
-  const fetchShiftHistory = async () => {
-    setLoadingShifts(true);
+  const fetchShiftHistory = async (silent = false) => {
+    if (!silent) setLoadingShifts(true);
     try {
       const res = await api.get('/tracking/shifts/');
       setShiftHistory(res.data);
     } catch (err) {
       console.error('Failed to load shift history:', err);
     } finally {
-      setLoadingShifts(false);
+      if (!silent) setLoadingShifts(false);
     }
   };
 
   useEffect(() => {
     fetchLiveLocations();
   }, []);
+
+  useRealtimeSync(['tracking'], () => {
+    fetchLiveLocations();
+    fetchActiveShift();
+    if (selectedEmployee) {
+      fetchBreadcrumbs(selectedEmployee.id, selectedDate, true);
+    }
+    if (activeTab === 'shift_logs') {
+      fetchShiftHistory(true);
+    }
+  });
 
   // Periodic polling for real-time map updates (every 15s)
   useEffect(() => {

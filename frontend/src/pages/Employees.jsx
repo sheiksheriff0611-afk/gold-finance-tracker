@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api from '../api';
 import {
   Users,
@@ -289,8 +290,8 @@ const Employees = () => {
     }
   };
 
-  const fetchEmployees = async () => {
-    setLoading(true);
+  const fetchEmployees = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = {};
       if (search) params.search = search;
@@ -298,11 +299,16 @@ const Employees = () => {
       if (statusFilter) params.status = statusFilter;
 
       const res = await api.get('/accounts/employees/', { params });
-      setEmployees(res.data.results || res.data);
+      const list = res.data.results || res.data;
+      setEmployees(list);
+      if (detailModalOpen && selectedEmp?.id) {
+        const refreshed = list.find((e) => e.id === selectedEmp.id);
+        if (refreshed) setSelectedEmp(refreshed);
+      }
     } catch (err) {
       console.error('Failed to load employees:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -315,15 +321,15 @@ const Employees = () => {
     }
   };
 
-  const fetchCoordinatorWorkload = async () => {
-    setLoadingWorkload(true);
+  const fetchCoordinatorWorkload = async (silent = false) => {
+    if (!silent) setLoadingWorkload(true);
     try {
       const res = await api.get('/accounts/coordinator-workload/');
       setWorkloadData(res.data);
     } catch (err) {
       console.error('Failed to load coordinator workload:', err);
     } finally {
-      setLoadingWorkload(false);
+      if (!silent) setLoadingWorkload(false);
     }
   };
 
@@ -338,6 +344,14 @@ const Employees = () => {
       fetchCoordinatorWorkload();
     }
   }, [activeTab]);
+
+  useRealtimeSync(['staff', 'tracking'], () => {
+    fetchEmployees(true);
+    fetchCoordinators();
+    if (activeTab === 'coordinators') {
+      fetchCoordinatorWorkload(true);
+    }
+  });
 
   const handleCityChange = (newCity) => {
     const cityObj = citiesBranches.find(c => c.city.toLowerCase() === newCity.toLowerCase());

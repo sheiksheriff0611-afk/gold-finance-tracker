@@ -1,6 +1,7 @@
+import hashlib
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum, Count, Max, Q
 from django.utils import timezone
 from django.contrib.auth import authenticate
 
@@ -18,7 +19,7 @@ from .serializers import (
     EmployeeTargetSerializer
 )
 from .permissions import IsAdmin, IsCoordinatorOrAdmin
-from finance_collections.models import CustomerVisit, GoldCollection, CashCollection
+from finance_collections.models import CustomerVisit, GoldCollection, CashCollection, CollectionApprovalLog
 from tracking.models import WorkShift, LocationPing
 
 
@@ -138,6 +139,75 @@ def setup_admin_view(request):
 def me_view(request):
     serializer = UserSerializer(request.user)
     return Response(serializer.data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def sync_version_view(request):
+    """
+    Lightweight real-time change fingerprint across all modules.
+    Enables instant UI synchronization whenever Admin or staff modify data.
+    """
+    user = request.user
+
+    gold_agg = GoldCollection.objects.aggregate(m=Max('updated_at'), c=Count('id'))
+    cash_agg = CashCollection.objects.aggregate(m=Max('updated_at'), c=Count('id'))
+    visit_agg = CustomerVisit.objects.aggregate(m=Max('updated_at'), c=Count('id'))
+    target_agg = EmployeeTarget.objects.aggregate(m=Max('updated_at'), c=Count('id'))
+    log_agg = CollectionApprovalLog.objects.aggregate(m=Max('id'), c=Count('id'))
+    shift_agg = WorkShift.objects.aggregate(
+        m=Max('id'),
+        c=Count('id'),
+        active=Count('id', filter=Q(is_active=True)),
+        end_m=Max('end_time'),
+    )
+    ping_agg = LocationPing.objects.aggregate(m=Max('id'), c=Count('id'))
+
+    staff_rows = list(
+        User.objects.order_by('id').values_list(
+            'id', 'role', 'status', 'assigned_coordinator_id',
+            'city', 'branch', 'phone', 'is_working',
+            'first_name', 'last_name', 'email', 'employee_id',
+            'emergency_contact', 'pan_or_aadhaar', 'address', 'joining_date'
+        )
+    )
+    staff_sig = hashlib.md5(str(staff_rows).encode('utf-8')).hexdigest()[:16]
+
+    me_tuple = (
+        user.id, user.role, user.status, user.assigned_coordinator_id,
+        user.city, user.branch, user.phone, user.is_working,
+        user.first_name, user.last_name, user.email,
+        user.current_latitude, user.current_longitude, user.gps_enabled,
+        user.emergency_contact, user.pan_or_aadhaar, user.address, str(user.joining_date)
+    )
+    me_sig = hashlib.md5(str(me_tuple).encode('utf-8')).hexdigest()[:16]
+
+    gold_sig = f"{gold_agg['c']}:{gold_agg['m'].isoformat() if gold_agg['m'] else 0}"
+    cash_sig = f"{cash_agg['c']}:{cash_agg['m'].isoformat() if cash_agg['m'] else 0}"
+    visit_sig = f"{visit_agg['c']}:{visit_agg['m'].isoformat() if visit_agg['m'] else 0}"
+    target_sig = f"{target_agg['c']}:{target_agg['m'].isoformat() if target_agg['m'] else 0}"
+    log_sig = f"{log_agg['c']}:{log_agg['m'] or 0}"
+    tracking_sig = f"{shift_agg['c']}:{shift_agg['active']}:{shift_agg['m'] or 0}:{shift_agg['end_m'].isoformat() if shift_agg['end_m'] else 0}:{ping_agg['m'] or 0}"
+
+    dashboard_sig = f"{gold_sig}|{cash_sig}|{visit_sig}|{target_sig}|{staff_sig}"
+    overall_version = hashlib.md5(
+        f"{dashboard_sig}|{log_sig}|{tracking_sig}|{me_sig}".encode('utf-8')
+    ).hexdigest()[:16]
+
+    return Response({
+        'version': overall_version,
+        'account_active': user.status != 'INACTIVE',
+        'me': me_sig,
+        'staff': staff_sig,
+        'gold': f"{gold_sig}|{log_sig}",
+        'cash': f"{cash_sig}|{log_sig}",
+        'approvals': f"{gold_sig}|{cash_sig}|{log_sig}|{staff_sig}",
+        'visits': visit_sig,
+        'targets': f"{target_sig}|{gold_sig}|{cash_sig}|{staff_sig}",
+        'tracking': f"{tracking_sig}|{staff_sig}|{visit_sig}|{gold_sig}|{cash_sig}",
+        'dashboard': dashboard_sig,
+        'reports': dashboard_sig,
+    })
 
 
 @api_view(['PUT', 'PATCH'])

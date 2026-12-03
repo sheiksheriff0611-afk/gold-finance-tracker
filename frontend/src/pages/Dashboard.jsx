@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api from '../api';
 import StatCard from '../components/StatCard';
 import {
@@ -35,21 +36,25 @@ const Dashboard = ({ setCurrentTab }) => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchStats = async () => {
-    setLoading(true);
+  const fetchStats = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.get('/accounts/dashboard-stats/');
       setStats(res.data);
     } catch (err) {
       console.error('Error fetching dashboard stats:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchStats();
   }, []);
+
+  useRealtimeSync(['dashboard'], () => {
+    fetchStats(true);
+  });
 
   if (loading) {
     return (

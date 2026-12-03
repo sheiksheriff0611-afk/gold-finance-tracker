@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api, { getMediaUrl } from '../api';
 import {
   CheckCircle2,
@@ -61,8 +62,8 @@ const Approvals = () => {
   const [inspectItem, setInspectItem] = useState(null);
   const [inspectType, setInspectType] = useState('GOLD');
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [goldRes, cashRes, logsRes] = await Promise.all([
         api.get('/collections/gold/'),
@@ -70,19 +71,31 @@ const Approvals = () => {
         api.get('/collections/logs/'),
       ]);
 
-      setGoldCollections(goldRes.data.results || goldRes.data);
-      setCashCollections(cashRes.data.results || cashRes.data);
+      const goldList = goldRes.data.results || goldRes.data;
+      const cashList = cashRes.data.results || cashRes.data;
+      setGoldCollections(goldList);
+      setCashCollections(cashList);
       setLogs(logsRes.data);
+
+      if (inspectModalOpen && inspectItem?.id) {
+        const source = inspectType === 'GOLD' ? goldList : cashList;
+        const refreshed = source.find((item) => item.id === inspectItem.id);
+        if (refreshed) setInspectItem(refreshed);
+      }
     } catch (err) {
       console.error('Failed to load approval data:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchData();
   }, []);
+
+  useRealtimeSync(['approvals'], () => {
+    fetchData(true);
+  });
 
   // Filter items based on stageFilter & search
   const filterList = (list) => {

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api, { API_BASE_URL } from '../api';
 import {
   FileSpreadsheet,
@@ -64,8 +65,8 @@ const Reports = () => {
     }
   };
 
-  const fetchReport = async () => {
-    setLoading(true);
+  const fetchReport = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = { type: reportType };
       if (startDate) params.start_date = startDate;
@@ -82,7 +83,7 @@ const Reports = () => {
     } catch (err) {
       console.error('Failed to load report:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -93,6 +94,11 @@ const Reports = () => {
   useEffect(() => {
     fetchReport();
   }, [reportType, startDate, endDate, selectedEmp]);
+
+  useRealtimeSync(['reports'], () => {
+    fetchReport(true);
+    fetchEmployees();
+  });
 
   // Date Range Quick Preset Helper
   const applyPreset = (preset) => {

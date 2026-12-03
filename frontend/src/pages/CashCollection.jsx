@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api, { getMediaUrl } from '../api';
 import {
   Banknote,
@@ -80,8 +81,8 @@ const CashCollection = () => {
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptPreview, setReceiptPreview] = useState(null);
 
-  const fetchCollections = async () => {
-    setLoading(true);
+  const fetchCollections = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = {};
       if (search) params.search = search;
@@ -90,11 +91,16 @@ const CashCollection = () => {
       if (paymentFilter) params.payment_method = paymentFilter;
 
       const res = await api.get('/collections/cash/', { params });
-      setCollections(res.data.results || res.data);
+      const list = res.data.results || res.data;
+      setCollections(list);
+      if (detailModalOpen && viewerItem?.id) {
+        const refreshed = list.find((c) => c.id === viewerItem.id);
+        if (refreshed) setViewerItem(refreshed);
+      }
     } catch (err) {
       console.error('Failed to load cash collections:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -146,6 +152,10 @@ const CashCollection = () => {
   useEffect(() => {
     fetchCollections();
   }, [search, statusFilter, depositFilter, paymentFilter]);
+
+  useRealtimeSync(['cash'], () => {
+    fetchCollections(true);
+  });
 
   const generateReceiptNumber = () => {
     const today = new Date();

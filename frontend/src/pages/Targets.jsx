@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api from '../api';
 import {
   Target,
@@ -41,8 +42,8 @@ const Targets = () => {
     cash_target_amount: '500000.00'
   });
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [targetsRes, statsRes, empRes] = await Promise.all([
         api.get('/accounts/targets/'),
@@ -55,13 +56,17 @@ const Targets = () => {
     } catch (err) {
       console.error('Failed to load targets data:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchData();
   }, []);
+
+  useRealtimeSync(['targets'], () => {
+    fetchData(true);
+  });
 
   const openAddModal = () => {
     setEditTarget(null);

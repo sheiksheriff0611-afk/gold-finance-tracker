@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import api from '../api';
 
 const AuthContext = createContext(null);
@@ -14,24 +14,141 @@ export const AuthProvider = ({ children }) => {
   });
   const [token, setToken] = useState(() => localStorage.getItem('access_token'));
   const [loading, setLoading] = useState(false);
+  const [syncVersions, setSyncVersions] = useState(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+
+  const lastOverallVersionRef = useRef(null);
+  const lastMeSigRef = useRef(null);
+  const syncInFlightRef = useRef(false);
+
+  const logout = useCallback(() => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user');
+    lastOverallVersionRef.current = null;
+    lastMeSigRef.current = null;
+    setSyncVersions(null);
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const res = await api.get('/accounts/me/');
+      if (res.data?.status === 'INACTIVE') {
+        logout();
+        return null;
+      }
+      const nextJson = JSON.stringify(res.data);
+      const prevJson = localStorage.getItem('user');
+      if (nextJson !== prevJson) {
+        localStorage.setItem('user', nextJson);
+        setUser(res.data);
+      }
+      return res.data;
+    } catch (err) {
+      if (err.response && err.response.status === 401) {
+        logout();
+      } else {
+        console.error('Error refreshing user details:', err);
+      }
+      return null;
+    }
+  }, [logout]);
+
+  const checkRealtimeSync = useCallback(async () => {
+    const savedToken = localStorage.getItem('access_token');
+    if (!savedToken || syncInFlightRef.current) return;
+
+    syncInFlightRef.current = true;
+    try {
+      const res = await api.get('/accounts/sync-version/');
+      const data = res.data;
+      if (!data) return;
+
+      if (data.account_active === false) {
+        logout();
+        return;
+      }
+
+      setLastSyncedAt(new Date());
+
+      if (lastMeSigRef.current !== null && data.me && data.me !== lastMeSigRef.current) {
+        lastMeSigRef.current = data.me;
+        await refreshUser();
+      } else if (lastMeSigRef.current === null && data.me) {
+        lastMeSigRef.current = data.me;
+      }
+
+      if (data.version !== lastOverallVersionRef.current) {
+        lastOverallVersionRef.current = data.version;
+        setSyncVersions(data);
+      }
+    } catch (err) {
+      if (err.response && err.response.status === 401) {
+        logout();
+      }
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, [logout, refreshUser]);
 
   // Validate existing stored session ONCE on initial app mount only
   // (Prevents double-render flickering when logging in)
   useEffect(() => {
     const savedToken = localStorage.getItem('access_token');
     if (savedToken) {
-      api.get('/accounts/me/')
-        .then((res) => {
-          setUser(res.data);
-          localStorage.setItem('user', JSON.stringify(res.data));
-        })
-        .catch((err) => {
-          if (err.response && err.response.status === 401) {
-            logout();
-          }
-        });
+      refreshUser();
+      checkRealtimeSync();
     }
   }, []);
+
+  // Global real-time sync heartbeat (3s visible poll + instant focus & cross-tab updates)
+  useEffect(() => {
+    if (!token) return;
+
+    checkRealtimeSync();
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkRealtimeSync();
+      }
+    }, 3000);
+
+    const handleImmediateSync = () => {
+      if (document.visibilityState === 'visible') {
+        checkRealtimeSync();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkRealtimeSync();
+      }
+    };
+
+    window.addEventListener('kgf:data-mutated', handleImmediateSync);
+    window.addEventListener('focus', handleImmediateSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    let bc = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('kgf_realtime_sync');
+        bc.onmessage = () => checkRealtimeSync();
+      } catch {
+        bc = null;
+      }
+    }
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('kgf:data-mutated', handleImmediateSync);
+      window.removeEventListener('focus', handleImmediateSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (bc) bc.close();
+    };
+  }, [token, checkRealtimeSync]);
 
   const login = async (username, password) => {
     const res = await api.post('/accounts/login/', { username, password });
@@ -39,29 +156,11 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('access_token', access);
     localStorage.setItem('refresh_token', refresh);
     localStorage.setItem('user', JSON.stringify(userData));
+    lastOverallVersionRef.current = null;
+    lastMeSigRef.current = null;
     setToken(access);
     setUser(userData);
     return userData;
-  };
-
-  const logout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('user');
-    setToken(null);
-    setUser(null);
-  };
-
-  const refreshUser = async () => {
-    try {
-      const res = await api.get('/accounts/me/');
-      setUser(res.data);
-      localStorage.setItem('user', JSON.stringify(res.data));
-      return res.data;
-    } catch (err) {
-      console.error('Error refreshing user details:', err);
-      return null;
-    }
   };
 
   const toggleWorkShift = async (action, gpsCoords = null, notes = '', battery = null) => {
@@ -88,6 +187,9 @@ export const AuthProvider = ({ children }) => {
     user,
     token,
     loading,
+    syncVersions,
+    lastSyncedAt,
+    checkRealtimeSync,
     login,
     logout,
     refreshUser,

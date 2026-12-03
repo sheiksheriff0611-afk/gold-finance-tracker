@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api, { getMediaUrl } from '../api';
 import {
   Coins,
@@ -81,8 +82,8 @@ const GoldCollection = () => {
     '18K': 5890  // 75.0%
   };
 
-  const fetchCollections = async () => {
-    setLoading(true);
+  const fetchCollections = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = {};
       if (search) params.search = search;
@@ -91,11 +92,16 @@ const GoldCollection = () => {
       if (jewelleryFilter) params.jewellery_type = jewelleryFilter;
 
       const res = await api.get('/collections/gold/', { params });
-      setCollections(res.data.results || res.data);
+      const list = res.data.results || res.data;
+      setCollections(list);
+      if (photoViewerOpen && viewerItem?.id) {
+        const refreshed = list.find((c) => c.id === viewerItem.id);
+        if (refreshed) setViewerItem(refreshed);
+      }
     } catch (err) {
       console.error('Failed to load gold collections:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -147,6 +153,10 @@ const GoldCollection = () => {
   useEffect(() => {
     fetchCollections();
   }, [search, statusFilter, purityFilter, jewelleryFilter]);
+
+  useRealtimeSync(['gold'], () => {
+    fetchCollections(true);
+  });
 
   const generateReceiptNumber = () => {
     const today = new Date();

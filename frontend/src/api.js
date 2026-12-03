@@ -30,7 +30,23 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response.config?.method || '').toLowerCase();
+    const url = response.config?.url || '';
+    if (['post', 'put', 'patch', 'delete'].includes(method) && !url.includes('/accounts/login/')) {
+      window.dispatchEvent(new CustomEvent('kgf:data-mutated', { detail: { url, method } }));
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          const bc = new BroadcastChannel('kgf_realtime_sync');
+          bc.postMessage({ type: 'mutated', ts: Date.now(), url });
+          bc.close();
+        } catch {
+          // Ignore BroadcastChannel errors on unsupported contexts
+        }
+      }
+    }
+    return response;
+  },
   (error) => {
     // If unauthorized, clean stale tokens safely in storage
     // NEVER call window.location.href here to avoid browser reload loops

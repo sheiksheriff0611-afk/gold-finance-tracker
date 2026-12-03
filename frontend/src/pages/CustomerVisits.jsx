@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import useRealtimeSync from '../hooks/useRealtimeSync';
 import api from '../api';
 import {
   CalendarCheck,
@@ -45,8 +46,8 @@ const CustomerVisits = () => {
     remarks: ''
   });
 
-  const fetchVisits = async () => {
-    setLoading(true);
+  const fetchVisits = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = {};
       if (search) params.search = search;
@@ -58,13 +59,17 @@ const CustomerVisits = () => {
     } catch (err) {
       console.error('Failed to load visits:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchVisits();
   }, [search, statusFilter, purposeFilter]);
+
+  useRealtimeSync(['visits'], () => {
+    fetchVisits(true);
+  });
 
   const openAddModal = () => {
     setEditVisit(null);

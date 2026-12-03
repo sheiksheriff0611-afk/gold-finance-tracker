@@ -156,6 +156,15 @@ const Navbar = ({ currentTab, setCurrentTab, setMobileOpen }) => {
 
         {/* Right: Actions */}
         <div className="flex items-center space-x-3">
+          {/* Live Real-Time Sync Indicator */}
+          <div
+            className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/50 border border-emerald-500/30 text-[10px] text-emerald-300 font-semibold"
+            title="Real-time sync active across Admin, Coordinator & Field Executive sessions"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Live Sync</span>
+          </div>
+
           {/* Field Shift & GPS Controls (Enabled for Admin, Coordinator, and Executive) */}
           {user && (
             <div className="flex items-center space-x-2">
