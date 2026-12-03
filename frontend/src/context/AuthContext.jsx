@@ -20,6 +20,7 @@ export const AuthProvider = ({ children }) => {
   const lastOverallVersionRef = useRef(null);
   const lastMeSigRef = useRef(null);
   const syncInFlightRef = useRef(false);
+  const pendingResyncRef = useRef(false);
 
   const logout = useCallback(() => {
     localStorage.removeItem('access_token');
@@ -58,7 +59,11 @@ export const AuthProvider = ({ children }) => {
 
   const checkRealtimeSync = useCallback(async () => {
     const savedToken = localStorage.getItem('access_token');
-    if (!savedToken || syncInFlightRef.current) return;
+    if (!savedToken) return;
+    if (syncInFlightRef.current) {
+      pendingResyncRef.current = true;
+      return;
+    }
 
     syncInFlightRef.current = true;
     try {
@@ -90,6 +95,10 @@ export const AuthProvider = ({ children }) => {
       }
     } finally {
       syncInFlightRef.current = false;
+      if (pendingResyncRef.current) {
+        pendingResyncRef.current = false;
+        checkRealtimeSync();
+      }
     }
   }, [logout, refreshUser]);
 

@@ -193,6 +193,12 @@ const LiveTracking = () => {
     try {
       const res = await api.get('/tracking/live-locations/');
       setEmployees(res.data);
+      if (selectedEmployee?.id) {
+        const refreshed = res.data.find((e) => e.id === selectedEmployee.id);
+        if (refreshed) {
+          setSelectedEmployee(refreshed);
+        }
+      }
     } catch (err) {
       console.error('Error fetching live locations:', err);
     } finally {
@@ -259,10 +265,10 @@ const LiveTracking = () => {
   }, [autoRefresh, activeTab]);
 
   useEffect(() => {
-    if (selectedEmployee) {
+    if (selectedEmployee?.id) {
       fetchBreadcrumbs(selectedEmployee.id, selectedDate);
     }
-  }, [selectedEmployee, selectedDate]);
+  }, [selectedEmployee?.id, selectedDate]);
 
   useEffect(() => {
     if (activeTab === 'shift_logs') {

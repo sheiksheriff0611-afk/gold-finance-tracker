@@ -168,7 +168,7 @@ def sync_version_view(request):
             'id', 'role', 'status', 'assigned_coordinator_id',
             'city', 'branch', 'phone', 'is_working',
             'first_name', 'last_name', 'email', 'employee_id',
-            'emergency_contact', 'pan_or_aadhaar', 'address', 'joining_date'
+            'emergency_contact', 'pan_or_aadhaar', 'address', 'joining_date', 'profile_photo'
         )
     )
     staff_sig = hashlib.md5(str(staff_rows).encode('utf-8')).hexdigest()[:16]
@@ -178,7 +178,8 @@ def sync_version_view(request):
         user.city, user.branch, user.phone, user.is_working,
         user.first_name, user.last_name, user.email,
         user.current_latitude, user.current_longitude, user.gps_enabled,
-        user.emergency_contact, user.pan_or_aadhaar, user.address, str(user.joining_date)
+        user.emergency_contact, user.pan_or_aadhaar, user.address, str(user.joining_date),
+        str(user.profile_photo or '')
     )
     me_sig = hashlib.md5(str(me_tuple).encode('utf-8')).hexdigest()[:16]
 
@@ -189,7 +190,7 @@ def sync_version_view(request):
     log_sig = f"{log_agg['c']}:{log_agg['m'] or 0}"
     tracking_sig = f"{shift_agg['c']}:{shift_agg['active']}:{shift_agg['m'] or 0}:{shift_agg['end_m'].isoformat() if shift_agg['end_m'] else 0}:{ping_agg['m'] or 0}"
 
-    dashboard_sig = f"{gold_sig}|{cash_sig}|{visit_sig}|{target_sig}|{staff_sig}"
+    dashboard_sig = f"{gold_sig}|{cash_sig}|{visit_sig}|{target_sig}|{staff_sig}|{log_sig}"
     overall_version = hashlib.md5(
         f"{dashboard_sig}|{log_sig}|{tracking_sig}|{me_sig}".encode('utf-8')
     ).hexdigest()[:16]
@@ -308,7 +309,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         if user.role == 'SALES_EXECUTIVE':
             raise PermissionDenied("Sales Executives cannot modify employee records via this endpoint.")
         if user.role == 'COORDINATOR':
-            if target.assigned_coordinator != user:
+            if target != user and target.assigned_coordinator != user:
                 raise PermissionDenied("Coordinators can only modify their assigned sales executives.")
             if 'role' in serializer.validated_data and serializer.validated_data['role'] != target.role:
                 raise PermissionDenied("Coordinators cannot change employee roles.")

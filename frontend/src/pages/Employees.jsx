@@ -303,7 +303,13 @@ const Employees = () => {
       setEmployees(list);
       if (detailModalOpen && selectedEmp?.id) {
         const refreshed = list.find((e) => e.id === selectedEmp.id);
-        if (refreshed) setSelectedEmp(refreshed);
+        if (refreshed) {
+          setSelectedEmp(refreshed);
+        } else {
+          api.get(`/accounts/employees/${selectedEmp.id}/`)
+            .then((r) => r.data && setSelectedEmp(r.data))
+            .catch(() => {});
+        }
       }
     } catch (err) {
       console.error('Failed to load employees:', err);
@@ -345,11 +351,16 @@ const Employees = () => {
     }
   }, [activeTab]);
 
-  useRealtimeSync(['staff', 'tracking'], () => {
+  useRealtimeSync(['staff', 'tracking', 'approvals', 'visits'], () => {
     fetchEmployees(true);
     fetchCoordinators();
     if (activeTab === 'coordinators') {
       fetchCoordinatorWorkload(true);
+    }
+    if (historyModalOpen && historyData?.employee?.id) {
+      api.get(`/accounts/history/${historyData.employee.id}/`)
+        .then((res) => setHistoryData(res.data))
+        .catch(() => {});
     }
   });
 
