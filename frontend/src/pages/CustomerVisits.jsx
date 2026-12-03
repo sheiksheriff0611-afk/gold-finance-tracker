@@ -241,13 +241,13 @@ const CustomerVisits = () => {
                 <th className="py-3 px-3">GPS Location</th>
                 <th className="py-3 px-3">Visit Status</th>
                 <th className="py-3 px-3">Remarks</th>
-                {(isAdmin || isCoordinator) && <th className="py-3 px-3 text-right">Actions</th>}
+                <th className="py-3 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2c5b]/60">
               {visits.length === 0 ? (
                 <tr>
-                  <td colSpan={(isAdmin || isCoordinator) ? 8 : 7} className="py-8 text-center text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     No customer visits recorded yet.
                   </td>
                 </tr>
@@ -303,26 +303,24 @@ const CustomerVisits = () => {
                     <td className="py-3 px-3 text-slate-400 max-w-[200px] truncate">
                       {v.remarks || '—'}
                     </td>
-                    {(isAdmin || isCoordinator) && (
-                      <td className="py-3 px-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => openEditVisitModal(v)}
-                            className="p-1.5 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 transition cursor-pointer"
-                            title="Edit Visit"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteVisit(v)}
-                            className="p-1.5 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 transition cursor-pointer"
-                            title="Delete Visit"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td className="py-3 px-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => openEditVisitModal(v)}
+                          className="p-1.5 rounded bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 transition cursor-pointer"
+                          title="Edit Visit"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteVisit(v)}
+                          className="p-1.5 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 transition cursor-pointer"
+                          title="Delete Visit"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}

@@ -163,7 +163,22 @@ class GoldCollectionViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         if instance.approval_status in ['APPROVED', 'VERIFIED']:
             raise ValidationError("Verified or Approved collection records are locked and cannot be edited.")
-        serializer.save()
+        was_rejected = instance.approval_status == 'REJECTED'
+        save_kwargs = {}
+        if was_rejected:
+            save_kwargs['approval_status'] = 'PENDING'
+            save_kwargs['rejection_remarks'] = ''
+        gold = serializer.save(**save_kwargs)
+        if was_rejected:
+            CollectionApprovalLog.objects.create(
+                collection_type='GOLD',
+                gold_collection=gold,
+                action='SUBMITTED',
+                actor=self.request.user,
+                previous_status='REJECTED',
+                new_status='PENDING',
+                remarks=f"Resubmitted {gold.gold_weight_grams}g after corrections."
+            )
 
     def perform_destroy(self, instance):
         if instance.approval_status in ['APPROVED', 'VERIFIED']:
@@ -243,7 +258,22 @@ class CashCollectionViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         if instance.approval_status in ['APPROVED', 'VERIFIED']:
             raise ValidationError("Verified or Approved collection records are locked and cannot be edited.")
-        serializer.save()
+        was_rejected = instance.approval_status == 'REJECTED'
+        save_kwargs = {}
+        if was_rejected:
+            save_kwargs['approval_status'] = 'PENDING'
+            save_kwargs['rejection_remarks'] = ''
+        cash = serializer.save(**save_kwargs)
+        if was_rejected:
+            CollectionApprovalLog.objects.create(
+                collection_type='CASH',
+                cash_collection=cash,
+                action='SUBMITTED',
+                actor=self.request.user,
+                previous_status='REJECTED',
+                new_status='PENDING',
+                remarks=f"Resubmitted ₹{cash.cash_amount} after corrections."
+            )
 
     def perform_destroy(self, instance):
         if instance.approval_status in ['APPROVED', 'VERIFIED']:
@@ -397,10 +427,12 @@ def reject_collection_view(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsCoordinatorOrAdmin])
+@permission_classes([IsAuthenticated])
 def reconcile_cash_view(request):
     """
     Cash deposit reconciliation tracking.
+    - Sales Executives can update branch/bank handover status for their own cash collections.
+    - Coordinators and Admins can update/reconcile records (Coordinators scoped to their fleet).
     """
     user = request.user
     record_id = request.data.get('id')
@@ -412,13 +444,25 @@ def reconcile_cash_view(request):
     if not item:
         return Response({'error': 'Cash collection record not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-    if user.role == 'COORDINATOR':
+    if user.role == 'SALES_EXECUTIVE':
+        if item.employee != user:
+            return Response(
+                {'error': 'Unauthorized: You can only update deposit status for your own cash collections.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        if deposit_status == 'RECONCILED':
+            return Response(
+                {'error': 'Final ledger reconciliation (RECONCILED) requires Coordinator or Admin approval.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+    elif user.role == 'COORDINATOR':
         if item.employee != user and item.employee.assigned_coordinator != user:
             return Response(
                 {'error': 'Unauthorized: Project Coordinators can only reconcile cash for assigned sales executives.'},
                 status=status.HTTP_403_FORBIDDEN
             )
 
+    prev_deposit_status = item.deposit_status
     item.deposit_status = deposit_status
     item.bank_reference = bank_reference
     item.reconciliation_remarks = remarks
@@ -431,7 +475,7 @@ def reconcile_cash_view(request):
         cash_collection=item,
         action='RECONCILED',
         actor=user,
-        previous_status=item.deposit_status,
+        previous_status=prev_deposit_status,
         new_status=deposit_status,
         remarks=f"Deposit status updated to {deposit_status}. Ref: {bank_reference}. Remarks: {remarks}"
     )

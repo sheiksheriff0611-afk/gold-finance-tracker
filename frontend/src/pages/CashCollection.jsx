@@ -26,7 +26,8 @@ import {
   Sparkles,
   QrCode,
   DollarSign,
-  Trash2
+  Trash2,
+  Edit2
 } from 'lucide-react';
 
 const CashCollection = () => {
@@ -38,9 +39,11 @@ const CashCollection = () => {
   const [depositFilter, setDepositFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('');
 
-  // Modal: Add Cash Collection
+  // Modal: Add / Edit Cash Collection
   const [modalOpen, setModalOpen] = useState(false);
+  const [editCashItem, setEditCashItem] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [reconcileError, setReconcileError] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [locating, setLocating] = useState(false);
   const [gpsAccuracy, setGpsAccuracy] = useState(null);
@@ -152,6 +155,7 @@ const CashCollection = () => {
   };
 
   const openAddModal = () => {
+    setEditCashItem(null);
     const newReceipt = generateReceiptNumber();
     setFormData({
       customer_name: '',
@@ -167,6 +171,27 @@ const CashCollection = () => {
     });
     setReceiptFile(null);
     setReceiptPreview(null);
+    setGpsAccuracy(null);
+    setErrorMsg('');
+    setModalOpen(true);
+  };
+
+  const openEditCashModal = (item) => {
+    setEditCashItem(item);
+    setFormData({
+      customer_name: item.customer_name || '',
+      customer_mobile: item.customer_mobile || '',
+      customer_address: item.customer_address || '',
+      cash_amount: String(item.cash_amount || ''),
+      receipt_number: item.receipt_number || '',
+      collection_datetime: item.collection_datetime ? new Date(item.collection_datetime).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+      latitude: item.latitude ? String(item.latitude) : '',
+      longitude: item.longitude ? String(item.longitude) : '',
+      payment_method: item.payment_method || 'CASH_HANDOVER',
+      remarks: item.remarks || ''
+    });
+    setReceiptFile(null);
+    setReceiptPreview(item.receipt_photo ? getMediaUrl(item.receipt_photo) : null);
     setGpsAccuracy(null);
     setErrorMsg('');
     setModalOpen(true);
@@ -232,10 +257,17 @@ const CashCollection = () => {
       });
       if (receiptFile) data.append('receipt_photo', receiptFile);
 
-      await api.post('/collections/cash/', data, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      if (editCashItem) {
+        await api.patch(`/collections/cash/${editCashItem.id}/`, data, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      } else {
+        await api.post('/collections/cash/', data, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      }
       setModalOpen(false);
+      setEditCashItem(null);
       fetchCollections();
     } catch (err) {
       const errData = err.response?.data;
@@ -252,8 +284,9 @@ const CashCollection = () => {
 
   const openReconcileModal = (item) => {
     setReconcileItem(item);
+    setReconcileError('');
     setReconcileData({
-      deposit_status: item.deposit_status === 'IN_HAND' ? 'DEPOSITED_BRANCH' : item.deposit_status,
+      deposit_status: item.deposit_status === 'IN_HAND' ? 'DEPOSITED_BRANCH' : (isSalesExecutive && item.deposit_status === 'RECONCILED' ? 'BANK_DEPOSITED' : item.deposit_status),
       bank_reference: item.bank_reference || '',
       reconciliation_remarks: item.reconciliation_remarks || ''
     });
@@ -263,6 +296,7 @@ const CashCollection = () => {
   const handleReconcileSubmit = async (e) => {
     e.preventDefault();
     setReconciling(true);
+    setReconcileError('');
     try {
       await api.post('/collections/reconcile-cash/', {
         id: reconcileItem.id,
@@ -272,6 +306,7 @@ const CashCollection = () => {
       fetchCollections();
     } catch (err) {
       console.error('Reconciliation error:', err);
+      setReconcileError(err.response?.data?.error || 'Failed to update deposit status.');
     } finally {
       setReconciling(false);
     }
@@ -550,11 +585,29 @@ const CashCollection = () => {
                           <button
                             onClick={() => openReconcileModal(item)}
                             className="px-2.5 py-1 rounded-lg bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/30 text-emerald-300 hover:text-white text-[11px] font-semibold transition cursor-pointer flex items-center gap-1"
-                            title="Reconcile Cash Deposit"
+                            title="Update Deposit / Reconcile Cash"
                           >
                             <Building className="w-3 h-3 text-emerald-400" />
-                            <span>Reconcile</span>
+                            <span>{isSalesExecutive ? 'Deposit' : 'Reconcile'}</span>
                           </button>
+                        )}
+                        {['PENDING', 'REJECTED'].includes(item.approval_status) && (
+                          <>
+                            <button
+                              onClick={() => openEditCashModal(item)}
+                              className="p-1.5 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 transition cursor-pointer"
+                              title={item.approval_status === 'REJECTED' ? 'Fix & Resubmit Collection' : 'Edit Collection'}
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleAdminCashAction('DELETE', item)}
+                              className="p-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 transition cursor-pointer"
+                              title="Delete Collection"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -577,7 +630,9 @@ const CashCollection = () => {
                   <Banknote className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Record Cash Collection & Receipt</h3>
+                  <h3 className="text-base font-bold text-white">
+                    {editCashItem ? 'Edit & Resubmit Cash Collection' : 'Record Cash Collection & Receipt'}
+                  </h3>
                   <p className="text-xs text-slate-400">Issue official repayment receipt, tag coordinates, and record deposit status.</p>
                 </div>
               </div>
@@ -854,7 +909,7 @@ const CashCollection = () => {
                   ) : (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Submit Cash Collection</span>
+                      <span>{editCashItem ? 'Update Cash Collection' : 'Submit Cash Collection'}</span>
                     </>
                   )}
                 </button>
@@ -897,6 +952,12 @@ const CashCollection = () => {
             </div>
 
             <form onSubmit={handleReconcileSubmit} className="space-y-3.5 text-xs">
+              {reconcileError && (
+                <div className="p-2.5 rounded-xl bg-rose-950/80 border border-rose-500/50 text-rose-200 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{reconcileError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-slate-300 mb-1">Deposit Status *</label>
                 <select
@@ -907,7 +968,9 @@ const CashCollection = () => {
                   <option value="IN_HAND">In Hand / Pending Deposit</option>
                   <option value="DEPOSITED_BRANCH">Deposited at Branch Counter</option>
                   <option value="BANK_DEPOSITED">Deposited into Company Bank Account</option>
-                  <option value="RECONCILED">Reconciled & Balanced with Statements</option>
+                  {(isAdmin || isCoordinator) && (
+                    <option value="RECONCILED">Reconciled & Balanced with Statements</option>
+                  )}
                 </select>
               </div>
 
@@ -1086,37 +1149,49 @@ const CashCollection = () => {
             </div>
 
             <div className="pt-3 border-t border-[#1a2c5b] flex flex-wrap items-center justify-between gap-2">
-              {(isAdmin || isCoordinator) && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {(viewerItem.approval_status === 'PENDING' || (viewerItem.approval_status === 'VERIFIED' && isAdmin)) &&
-                    !(isCoordinator && viewerItem.employee === user?.id) && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleAdminCashAction('APPROVE', viewerItem)}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{isAdmin ? (viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve') : 'Verify Record'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleAdminCashAction('REJECT', viewerItem)}
-                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
-                    </>
-                  )}
-                  {isCoordinator && viewerItem.employee === user?.id && viewerItem.approval_status === 'PENDING' && (
-                    <span className="text-[11px] text-amber-300/90 italic">
-                      Submitted by you — Admin approval required
-                    </span>
-                  )}
-                  {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(isAdmin || isCoordinator) && (viewerItem.approval_status === 'PENDING' || (viewerItem.approval_status === 'VERIFIED' && isAdmin)) &&
+                  !(isCoordinator && viewerItem.employee === user?.id) && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdminCashAction('APPROVE', viewerItem)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isAdmin ? (viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve') : 'Verify Record'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdminCashAction('REJECT', viewerItem)}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </>
+                )}
+                {isCoordinator && viewerItem.employee === user?.id && viewerItem.approval_status === 'PENDING' && (
+                  <span className="text-[11px] text-amber-300/90 italic">
+                    Submitted by you — Admin approval required
+                  </span>
+                )}
+                {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        setDetailModalOpen(false);
+                        openEditCashModal(viewerItem);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 hover:text-amber-200 border border-amber-500/30 text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>{viewerItem.approval_status === 'REJECTED' ? 'Edit & Resubmit' : 'Edit'}</span>
+                    </button>
                     <button
                       type="button"
                       disabled={actionBusy}
@@ -1126,9 +1201,9 @@ const CashCollection = () => {
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete</span>
                     </button>
-                  )}
-                </div>
-              )}
+                  </>
+                )}
+              </div>
 
               <button
                 onClick={() => setDetailModalOpen(false)}

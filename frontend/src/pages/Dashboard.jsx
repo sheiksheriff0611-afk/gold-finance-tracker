@@ -117,6 +117,45 @@ const Dashboard = ({ setCurrentTab }) => {
                 </button>
               </>
             )}
+            {isSalesExecutive && (
+              <>
+                <button
+                  onClick={() => setCurrentTab('visits')}
+                  className="px-3 py-2 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-blue-300 border border-blue-500/30 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CalendarCheck className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Log Visit</span>
+                </button>
+                <button
+                  onClick={() => setCurrentTab('gold')}
+                  className="px-3 py-2 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 border border-amber-500/30 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Coins className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Gold Entry</span>
+                </button>
+                <button
+                  onClick={() => setCurrentTab('cash')}
+                  className="px-3 py-2 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-emerald-300 border border-emerald-500/30 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Banknote className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Cash Entry</span>
+                </button>
+                <button
+                  onClick={() => setCurrentTab('targets')}
+                  className="px-3 py-2 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-slate-200 border border-[#1a2c5b] font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Targets</span>
+                </button>
+                <button
+                  onClick={() => setCurrentTab('reports')}
+                  className="px-3 py-2 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 border border-amber-500/30 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Reports</span>
+                </button>
+              </>
+            )}
             <button
               onClick={() => setCurrentTab('tracking')}
               className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 transition flex items-center gap-1.5 cursor-pointer"

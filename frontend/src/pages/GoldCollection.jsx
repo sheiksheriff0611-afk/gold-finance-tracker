@@ -25,7 +25,8 @@ import {
   Check,
   AlertTriangle,
   FileText,
-  Trash2
+  Trash2,
+  Edit2
 } from 'lucide-react';
 
 const GoldCollection = () => {
@@ -39,6 +40,7 @@ const GoldCollection = () => {
 
   // Modal
   const [modalOpen, setModalOpen] = useState(false);
+  const [editGoldItem, setEditGoldItem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [locating, setLocating] = useState(false);
@@ -154,6 +156,7 @@ const GoldCollection = () => {
   };
 
   const openAddModal = () => {
+    setEditGoldItem(null);
     const newReceipt = generateReceiptNumber();
     setFormData({
       customer_name: '',
@@ -174,6 +177,32 @@ const GoldCollection = () => {
     setJewelleryPreview(null);
     setReceiptFile(null);
     setReceiptPreview(null);
+    setGpsAccuracy(null);
+    setErrorMsg('');
+    setModalOpen(true);
+  };
+
+  const openEditGoldModal = (item) => {
+    setEditGoldItem(item);
+    setFormData({
+      customer_name: item.customer_name || '',
+      customer_mobile: item.customer_mobile || '',
+      customer_address: item.customer_address || '',
+      jewellery_type: item.jewellery_type || 'BANGLES',
+      jewellery_description: item.jewellery_description || '',
+      gold_weight_grams: String(item.gold_weight_grams || ''),
+      gold_purity: item.gold_purity || '22K',
+      estimated_value: String(item.estimated_value || ''),
+      collection_datetime: item.collection_datetime ? new Date(item.collection_datetime).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+      receipt_number: item.receipt_number || '',
+      latitude: item.latitude ? String(item.latitude) : '',
+      longitude: item.longitude ? String(item.longitude) : '',
+      remarks: item.remarks || '',
+    });
+    setJewelleryFile(null);
+    setJewelleryPreview(item.jewellery_photo ? getMediaUrl(item.jewellery_photo) : null);
+    setReceiptFile(null);
+    setReceiptPreview(item.receipt_photo ? getMediaUrl(item.receipt_photo) : null);
     setGpsAccuracy(null);
     setErrorMsg('');
     setModalOpen(true);
@@ -272,10 +301,17 @@ const GoldCollection = () => {
       if (jewelleryFile) data.append('jewellery_photo', jewelleryFile);
       if (receiptFile) data.append('receipt_photo', receiptFile);
 
-      await api.post('/collections/gold/', data, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      if (editGoldItem) {
+        await api.patch(`/collections/gold/${editGoldItem.id}/`, data, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      } else {
+        await api.post('/collections/gold/', data, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      }
       setModalOpen(false);
+      setEditGoldItem(null);
       fetchCollections();
     } catch (err) {
       const errData = err.response?.data;
@@ -542,16 +578,36 @@ const GoldCollection = () => {
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right">
-                      <button
-                        onClick={() => {
-                          setViewerItem(item);
-                          setPhotoViewerOpen(true);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-slate-200 hover:text-white text-[11px] font-medium transition cursor-pointer flex items-center gap-1.5 ml-auto"
-                      >
-                        <Eye className="w-3 h-3 text-amber-400" />
-                        <span>Inspect & Proof</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => {
+                            setViewerItem(item);
+                            setPhotoViewerOpen(true);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-slate-200 hover:text-white text-[11px] font-medium transition cursor-pointer flex items-center gap-1.5"
+                        >
+                          <Eye className="w-3 h-3 text-amber-400" />
+                          <span>Inspect & Proof</span>
+                        </button>
+                        {['PENDING', 'REJECTED'].includes(item.approval_status) && (
+                          <>
+                            <button
+                              onClick={() => openEditGoldModal(item)}
+                              className="p-1.5 rounded-lg bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 transition cursor-pointer"
+                              title={item.approval_status === 'REJECTED' ? 'Fix & Resubmit Collection' : 'Edit Collection'}
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleAdminGoldAction('DELETE', item)}
+                              className="p-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 transition cursor-pointer"
+                              title="Delete Collection"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -572,7 +628,9 @@ const GoldCollection = () => {
                   <Coins className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Submit Gold Jewellery Collection</h3>
+                  <h3 className="text-base font-bold text-white">
+                    {editGoldItem ? 'Edit & Resubmit Gold Collection' : 'Submit Gold Jewellery Collection'}
+                  </h3>
                   <p className="text-xs text-slate-400">Record customer jewellery intake, appraisal details, and upload photos.</p>
                 </div>
               </div>
@@ -930,7 +988,7 @@ const GoldCollection = () => {
                   ) : (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Submit Gold Collection</span>
+                      <span>{editGoldItem ? 'Update Gold Collection' : 'Submit Gold Collection'}</span>
                     </>
                   )}
                 </button>
@@ -1124,37 +1182,49 @@ const GoldCollection = () => {
             </div>
 
             <div className="pt-3 border-t border-[#1a2c5b] flex flex-wrap items-center justify-between gap-2">
-              {(isAdmin || isCoordinator) && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {(viewerItem.approval_status === 'PENDING' || (viewerItem.approval_status === 'VERIFIED' && isAdmin)) &&
-                    !(isCoordinator && viewerItem.employee === user?.id) && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleAdminGoldAction('APPROVE', viewerItem)}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{isAdmin ? (viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve') : 'Verify Record'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleAdminGoldAction('REJECT', viewerItem)}
-                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
-                    </>
-                  )}
-                  {isCoordinator && viewerItem.employee === user?.id && viewerItem.approval_status === 'PENDING' && (
-                    <span className="text-[11px] text-amber-300/90 italic">
-                      Submitted by you — Admin approval required
-                    </span>
-                  )}
-                  {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(isAdmin || isCoordinator) && (viewerItem.approval_status === 'PENDING' || (viewerItem.approval_status === 'VERIFIED' && isAdmin)) &&
+                  !(isCoordinator && viewerItem.employee === user?.id) && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdminGoldAction('APPROVE', viewerItem)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isAdmin ? (viewerItem.approval_status === 'VERIFIED' ? 'Final Approve' : 'Approve') : 'Verify Record'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdminGoldAction('REJECT', viewerItem)}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </>
+                )}
+                {isCoordinator && viewerItem.employee === user?.id && viewerItem.approval_status === 'PENDING' && (
+                  <span className="text-[11px] text-amber-300/90 italic">
+                    Submitted by you — Admin approval required
+                  </span>
+                )}
+                {['PENDING', 'REJECTED'].includes(viewerItem.approval_status) && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        setPhotoViewerOpen(false);
+                        openEditGoldModal(viewerItem);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#111e3f] hover:bg-[#1a2c5b] text-amber-300 hover:text-amber-200 border border-amber-500/30 text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>{viewerItem.approval_status === 'REJECTED' ? 'Edit & Resubmit' : 'Edit'}</span>
+                    </button>
                     <button
                       type="button"
                       disabled={actionBusy}
@@ -1164,9 +1234,9 @@ const GoldCollection = () => {
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete</span>
                     </button>
-                  )}
-                </div>
-              )}
+                  </>
+                )}
+              </div>
 
               <button
                 onClick={() => setPhotoViewerOpen(false)}
