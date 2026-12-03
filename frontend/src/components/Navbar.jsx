@@ -43,71 +43,76 @@ const Navbar = ({ currentTab, setCurrentTab, setMobileOpen }) => {
   }, []);
 
   const handleToggleShift = async (action) => {
+    if (gpsLoading) return;
     setErrorMsg('');
     setGpsLoading(true);
 
-    if (action === 'START') {
-      if (!('geolocation' in navigator)) {
-        setErrorMsg('Geolocation is not supported by your browser.');
+    const runShiftToggle = async (coords, note = '') => {
+      try {
+        await toggleWorkShift(action, coords, note);
+        if (action === 'START' && coords) {
+          setGpsStatus('GRANTED');
+        }
+      } catch (err) {
+        setErrorMsg(
+          err.response?.data?.error ||
+          (action === 'START' ? 'Failed to start shift.' : 'Failed to end shift.')
+        );
+      } finally {
         setGpsLoading(false);
-        return;
       }
+    };
 
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          try {
-            await toggleWorkShift('START', {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude
-            });
-            setGpsStatus('GRANTED');
-          } catch (err) {
-            setErrorMsg(err.response?.data?.error || 'Failed to start shift.');
-          } finally {
-            setGpsLoading(false);
-          }
-        },
-        async (error) => {
-          console.warn("GPS Permission issue:", error);
-          setGpsStatus('DENIED');
-          // Still allow starting with notice
-          try {
-            await toggleWorkShift('START', null, 'Started without precise GPS (Permission denied)');
-          } catch (err) {
-            setErrorMsg('Failed to start shift.');
-          } finally {
-            setGpsLoading(false);
-          }
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-      );
-    } else {
-      // END WORK
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          try {
-            await toggleWorkShift('END', {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude
-            });
-          } catch (err) {
-            setErrorMsg('Failed to end shift.');
-          } finally {
-            setGpsLoading(false);
-          }
-        },
-        async () => {
-          try {
-            await toggleWorkShift('END', null);
-          } catch (err) {
-            setErrorMsg('Failed to end shift.');
-          } finally {
-            setGpsLoading(false);
-          }
-        },
-        { enableHighAccuracy: true, timeout: 5000 }
-      );
+    if (!('geolocation' in navigator)) {
+      if (action === 'START') {
+        setGpsStatus('UNAVAILABLE');
+        await runShiftToggle(null, 'Started without GPS (Browser unsupported)');
+      } else {
+        await runShiftToggle(null, 'Shift Completed');
+      }
+      return;
     }
+
+    let settled = false;
+    const timeoutMs = action === 'START' ? 6000 : 4000;
+    const fallbackTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        runShiftToggle(
+          null,
+          action === 'START' ? 'Started without precise GPS (Timeout)' : 'Shift Completed'
+        );
+      }
+    }, timeoutMs + 500);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        await runShiftToggle(
+          {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy
+          },
+          action === 'START' ? 'Started Field Shift' : 'Shift Completed'
+        );
+      },
+      async (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        if (action === 'START' && error.code === 1) {
+          setGpsStatus('DENIED');
+        }
+        await runShiftToggle(
+          null,
+          action === 'START' ? 'Started without precise GPS (Permission denied)' : 'Shift Completed'
+        );
+      },
+      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 30000 }
+    );
   };
 
   const titles = {

@@ -266,58 +266,76 @@ const LiveTracking = () => {
   };
 
   const handleConfirmStartWork = async () => {
+    if (gpsLoading) return;
     setGpsLoading(true);
     setGpsError('');
 
+    const startShiftWithCoords = async (coords, fallbackNote = null) => {
+      try {
+        const finalNotes = fallbackNote
+          ? (shiftNotes ? `${shiftNotes} - ${fallbackNote}` : fallbackNote)
+          : (shiftNotes || 'Started Field Shift');
+
+        await toggleWorkShift('START', coords, finalNotes, batteryLevel);
+        if (coords) {
+          setGpsPermission('GRANTED');
+        }
+        setStartModalOpen(false);
+        await Promise.all([fetchActiveShift(), fetchLiveLocations()]);
+      } catch (err) {
+        console.error('Start work shift failed:', err);
+        setGpsError(
+          err.response?.data?.error ||
+          err.message ||
+          'Failed to start shift. Please check your connection and try again.'
+        );
+      } finally {
+        setGpsLoading(false);
+      }
+    };
+
     if (!('geolocation' in navigator)) {
-      setGpsError('Geolocation is not supported by your browser.');
-      setGpsLoading(false);
+      setGpsPermission('UNAVAILABLE');
+      await startShiftWithCoords(null, 'Started without GPS (Browser unsupported)');
       return;
     }
 
+    let settled = false;
+    const fallbackTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        console.warn('GPS acquisition timed out — starting shift with fallback.');
+        startShiftWithCoords(null, 'Started without precise GPS (GPS timeout)');
+      }
+    }, 6500);
+
     navigator.geolocation.getCurrentPosition(
       async (position) => {
-        try {
-          await toggleWorkShift(
-            'START',
-            {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude
-            },
-            shiftNotes || 'Started Field Shift',
-            batteryLevel
-          );
-          setGpsPermission('GRANTED');
-          setStartModalOpen(false);
-          await fetchActiveShift();
-          await fetchLiveLocations();
-        } catch (err) {
-          setGpsError(err.response?.data?.error || 'Failed to start shift.');
-        } finally {
-          setGpsLoading(false);
-        }
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        await startShiftWithCoords({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy
+        });
       },
       async (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
         console.warn('GPS Permission issue on start:', error);
-        setGpsPermission('DENIED');
-        // Still allow fallback start with clear warning
-        try {
-          await toggleWorkShift(
-            'START',
-            null,
-            (shiftNotes ? `${shiftNotes} - ` : '') + 'Started without precise GPS (Permission Denied)',
-            batteryLevel
-          );
-          setStartModalOpen(false);
-          await fetchActiveShift();
-          await fetchLiveLocations();
-        } catch (err) {
-          setGpsError('Failed to start shift.');
-        } finally {
-          setGpsLoading(false);
+        if (error.code === 1) {
+          setGpsPermission('DENIED');
         }
+        await startShiftWithCoords(
+          null,
+          error.code === 1
+            ? 'Started without precise GPS (Permission Denied)'
+            : 'Started without precise GPS (Location Unavailable)'
+        );
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
     );
   };
 
@@ -1156,11 +1174,19 @@ const LiveTracking = () => {
               />
             </div>
 
+            {gpsError && (
+              <div className="p-2.5 rounded-xl bg-rose-950/90 border border-rose-500/50 text-xs text-rose-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{gpsError}</span>
+              </div>
+            )}
+
             <div className="pt-2 border-t border-[#1a2c5b] flex items-center justify-end gap-2 text-xs">
               <button
                 type="button"
+                disabled={gpsLoading}
                 onClick={() => setStartModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -1168,10 +1194,10 @@ const LiveTracking = () => {
                 type="button"
                 onClick={handleConfirmStartWork}
                 disabled={gpsLoading}
-                className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold shadow-md shadow-emerald-500/20 transition cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold shadow-md shadow-emerald-500/20 transition cursor-pointer flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{gpsLoading ? 'Acquiring GPS...' : 'Confirm & Start Shift'}</span>
+                <span>{gpsLoading ? 'Starting Shift...' : 'Confirm & Start Shift'}</span>
               </button>
             </div>
           </div>

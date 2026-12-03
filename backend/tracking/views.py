@@ -40,11 +40,19 @@ def toggle_work_shift(request):
             return Response({'error': 'GPS coordinates must be valid numbers.'}, status=status.HTTP_400_BAD_REQUEST)
 
     now = timezone.now()
+    has_coords = latitude is not None and longitude is not None
+
+    parsed_battery = None
+    if battery is not None and battery != '':
+        try:
+            parsed_battery = int(round(float(battery)))
+        except (ValueError, TypeError):
+            parsed_battery = None
 
     if action == 'START':
         user.is_working = True
-        user.gps_enabled = bool(latitude and longitude)
-        if latitude and longitude:
+        user.gps_enabled = has_coords
+        if has_coords:
             user.current_latitude = float(latitude)
             user.current_longitude = float(longitude)
             user.last_location_time = now
@@ -57,21 +65,21 @@ def toggle_work_shift(request):
         shift = WorkShift.objects.create(
             employee=user,
             start_time=now,
-            start_latitude=float(latitude) if latitude else None,
-            start_longitude=float(longitude) if longitude else None,
+            start_latitude=float(latitude) if has_coords else None,
+            start_longitude=float(longitude) if has_coords else None,
             is_active=True,
             notes=notes
         )
 
         # Log LocationPing
-        if latitude and longitude:
+        if has_coords:
             LocationPing.objects.create(
                 employee=user,
                 shift=shift,
                 latitude=float(latitude),
                 longitude=float(longitude),
                 activity_type='START_WORK',
-                battery_level=battery,
+                battery_level=parsed_battery,
                 address_snapshot=notes[:255] if notes else 'Shift Started'
             )
 
@@ -84,7 +92,7 @@ def toggle_work_shift(request):
 
     elif action == 'END':
         user.is_working = False
-        if latitude and longitude:
+        if has_coords:
             user.current_latitude = float(latitude)
             user.current_longitude = float(longitude)
             user.last_location_time = now
@@ -95,20 +103,20 @@ def toggle_work_shift(request):
         if active_shift:
             active_shift.is_active = False
             active_shift.end_time = now
-            if latitude and longitude:
+            if has_coords:
                 active_shift.end_latitude = float(latitude)
                 active_shift.end_longitude = float(longitude)
             active_shift.save()
 
         # Log LocationPing
-        if latitude and longitude:
+        if has_coords:
             LocationPing.objects.create(
                 employee=user,
                 shift=active_shift,
                 latitude=float(latitude),
                 longitude=float(longitude),
                 activity_type='END_WORK',
-                battery_level=battery,
+                battery_level=parsed_battery,
                 address_snapshot=notes[:255] if notes else 'Shift Ended'
             )
 

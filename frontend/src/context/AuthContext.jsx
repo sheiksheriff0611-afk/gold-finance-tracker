@@ -64,21 +64,24 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const toggleWorkShift = async (action, gpsCoords = null) => {
-    try {
-      const payload = { action };
-      if (gpsCoords) {
-        payload.latitude = gpsCoords.latitude;
-        payload.longitude = gpsCoords.longitude;
-        payload.accuracy = gpsCoords.accuracy || 10;
-        payload.battery_level = gpsCoords.battery_level || 90;
-      }
-      const res = await api.post('/tracking/shift-toggle/', payload);
-      await refreshUser();
-      return res.data;
-    } catch (err) {
-      throw err;
+  const toggleWorkShift = async (action, gpsCoords = null, notes = '', battery = null) => {
+    const payload = { action };
+    if (notes) {
+      payload.notes = notes;
     }
+    if (gpsCoords && gpsCoords.latitude !== undefined && gpsCoords.longitude !== undefined) {
+      payload.latitude = gpsCoords.latitude;
+      payload.longitude = gpsCoords.longitude;
+      payload.accuracy = gpsCoords.accuracy || 10;
+    }
+    if (battery !== null && battery !== undefined) {
+      payload.battery = battery;
+    } else if (gpsCoords?.battery_level !== undefined) {
+      payload.battery = gpsCoords.battery_level;
+    }
+    const res = await api.post('/tracking/toggle-work/', payload);
+    await refreshUser();
+    return res.data;
   };
 
   const value = {
