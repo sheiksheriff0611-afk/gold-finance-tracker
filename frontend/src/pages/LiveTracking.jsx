@@ -419,14 +419,15 @@ const LiveTracking = () => {
     const matchesSearch =
       emp.name.toLowerCase().includes(searchRoster.toLowerCase()) ||
       emp.employee_id.toLowerCase().includes(searchRoster.toLowerCase());
+    const isLive = Boolean(emp.is_working || emp.gps_enabled);
     const matchesDuty =
       dutyFilter === 'ALL' ||
-      (dutyFilter === 'ACTIVE' && emp.is_working) ||
-      (dutyFilter === 'OFFLINE' && !emp.is_working);
+      (dutyFilter === 'ACTIVE' && isLive) ||
+      (dutyFilter === 'OFFLINE' && !isLive);
     return matchesSearch && matchesDuty;
   });
 
-  const activeCount = employees.filter((e) => e.is_working).length;
+  const activeCount = employees.filter((e) => e.is_working || e.gps_enabled).length;
   const offlineCount = employees.length - activeCount;
 
   // Chronological day activity timeline
@@ -967,6 +968,7 @@ const LiveTracking = () => {
                     filteredEmployees.map((emp) => {
                       const isSelected = selectedEmployee?.id === emp.id;
                       const hasLocation = emp.latitude && emp.longitude;
+                      const isLiveGps = Boolean(emp.is_working || emp.gps_enabled);
 
                       return (
                         <div
@@ -985,9 +987,9 @@ const LiveTracking = () => {
                             </div>
                             <span
                               className={`w-2.5 h-2.5 rounded-full ${
-                                emp.is_working ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
+                                isLiveGps ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
                               }`}
-                              title={emp.is_working ? 'On Field Duty' : 'Offline'}
+                              title={emp.is_working ? 'On Field Duty' : (emp.gps_enabled ? 'Live Location Shared' : 'Offline')}
                             />
                           </div>
 
@@ -1001,8 +1003,8 @@ const LiveTracking = () => {
 
                             <div className="flex items-center justify-between">
                               <span>GPS Telemetry:</span>
-                              <span className={hasLocation ? 'text-emerald-400' : 'text-amber-400'}>
-                                {hasLocation ? 'Broadcasting' : 'Unavailable'}
+                              <span className={isLiveGps && hasLocation ? 'text-emerald-400 font-semibold' : hasLocation ? 'text-amber-300' : 'text-slate-500'}>
+                                {isLiveGps && hasLocation ? 'Location Shared (Live)' : hasLocation ? 'Last Known' : 'Location Off'}
                               </span>
                             </div>
 

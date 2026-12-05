@@ -184,12 +184,14 @@ const GpsMap = ({
       <div className="absolute top-3 left-3 z-[1000] flex flex-wrap items-center gap-2 bg-[#090f22]/95 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-[#1a2c5b] shadow-xl text-xs">
         <div className="flex items-center gap-1.5 text-emerald-400">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span className="font-semibold">{employees.filter(e => e.is_working).length} Active On Field</span>
+          <span className="font-semibold">
+            {employees.filter(e => e.is_working || e.gps_enabled).length} Live / Location Shared
+          </span>
         </div>
         <span className="text-slate-600">|</span>
         <div className="flex items-center gap-1.5 text-slate-400">
           <span className="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-          <span>{employees.filter(e => !e.is_working).length} Off Duty</span>
+          <span>{employees.filter(e => !e.is_working && !e.gps_enabled).length} Off</span>
         </div>
         {breadcrumbs.length > 0 && (
           <>
@@ -274,11 +276,12 @@ const GpsMap = ({
         {/* 1. Employee Pins */}
         {showEmployees && validMarkers.map((emp) => {
           const isSelected = selectedEmployee?.id === emp.id;
+          const isLive = Boolean(emp.is_working || emp.gps_enabled);
           return (
             <Marker
               key={`emp-${emp.id}`}
               position={[emp.latitude, emp.longitude]}
-              icon={createEmployeeIcon(emp.is_working, isSelected)}
+              icon={createEmployeeIcon(isLive, isSelected)}
               eventHandlers={{
                 click: () => onSelectEmployee(emp)
               }}
@@ -287,8 +290,8 @@ const GpsMap = ({
                 <div className="p-1 min-w-[210px] text-slate-800">
                   <div className="flex items-center justify-between border-b pb-1 mb-1.5">
                     <span className="font-bold text-xs text-blue-900 font-mono">{emp.employee_id}</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${emp.is_working ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                      {emp.is_working ? 'ON FIELD DUTY' : 'OFFLINE'}
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${isLive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
+                      {emp.is_working ? 'ON FIELD DUTY' : (emp.gps_enabled ? 'LOCATION SHARED' : 'OFFLINE')}
                     </span>
                   </div>
                   <p className="font-semibold text-sm text-slate-900 mb-0.5">{emp.name}</p>

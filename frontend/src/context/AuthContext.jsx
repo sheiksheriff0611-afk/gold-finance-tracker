@@ -16,19 +16,41 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [syncVersions, setSyncVersions] = useState(null);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
+  const [gpsPermissionState, setGpsPermissionState] = useState('CHECKING');
+  const [sharingLocation, setSharingLocation] = useState(false);
+  const [locationSharingError, setLocationSharingError] = useState('');
+  const [lastLocationSharedAt, setLastLocationSharedAt] = useState(null);
 
   const lastOverallVersionRef = useRef(null);
   const lastMeSigRef = useRef(null);
   const syncInFlightRef = useRef(false);
   const pendingResyncRef = useRef(false);
 
+  const notifyRealtimeChange = useCallback(() => {
+    try {
+      window.dispatchEvent(new Event('kgf:data-mutated'));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('kgf_realtime_sync');
+        bc.postMessage({ ts: Date.now() });
+        bc.close();
+      }
+    } catch {
+      // ignore broadcast errors
+    }
+  }, []);
+
   const logout = useCallback(() => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('user');
+    sessionStorage.removeItem('kgf_loc_prompt_dismissed');
     lastOverallVersionRef.current = null;
     lastMeSigRef.current = null;
     setSyncVersions(null);
+    setLocationPromptOpen(false);
+    setLocationSharingError('');
+    setLastLocationSharedAt(null);
     setToken(null);
     setUser(null);
   }, []);
@@ -159,16 +181,190 @@ export const AuthProvider = ({ children }) => {
     };
   }, [token, checkRealtimeSync]);
 
+  const readBatteryPercent = useCallback(async () => {
+    try {
+      if ('getBattery' in navigator) {
+        const battery = await navigator.getBattery();
+        return Math.round(battery.level * 100);
+      }
+    } catch {
+      // ignore unsupported battery API
+    }
+    return null;
+  }, []);
+
+  const sendLocationPing = useCallback(async (coords, activityType = 'PERIODIC_PING', notes = '') => {
+    const battery = await readBatteryPercent();
+    await api.post('/tracking/ping/', {
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      accuracy: coords.accuracy || 10.0,
+      battery,
+      activity_type: activityType,
+      notes,
+    });
+    setLastLocationSharedAt(new Date());
+    setGpsPermissionState('GRANTED');
+    setLocationSharingError('');
+  }, [readBatteryPercent]);
+
+  const requestAndShareLocation = useCallback(() => {
+    return new Promise((resolve) => {
+      if (!('geolocation' in navigator)) {
+        setGpsPermissionState('UNAVAILABLE');
+        setLocationSharingError('GPS / Location is not supported on this browser or device.');
+        resolve(false);
+        return;
+      }
+
+      setSharingLocation(true);
+      setLocationSharingError('');
+
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          try {
+            await sendLocationPing(
+              {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+              },
+              'LOGIN_SHARE',
+              'Location turned on by Sales Executive and shared with Coordinator & Admin'
+            );
+            await refreshUser();
+            notifyRealtimeChange();
+            sessionStorage.setItem('kgf_loc_prompt_dismissed', '1');
+            setLocationPromptOpen(false);
+            resolve(true);
+          } catch (err) {
+            setLocationSharingError(err.response?.data?.error || 'Could not save location to server. Please try again.');
+            resolve(false);
+          } finally {
+            setSharingLocation(false);
+          }
+        },
+        (err) => {
+          setSharingLocation(false);
+          if (err.code === 1) {
+            setGpsPermissionState('DENIED');
+            setLocationSharingError(
+              'Location permission was blocked. Click the lock / site settings icon near the browser address bar, set Location to "Allow", and click Turn On Location again.'
+            );
+          } else if (err.code === 2) {
+            setLocationSharingError('Unable to detect GPS location. Please enable Location / GPS on your device and try again.');
+          } else {
+            setLocationSharingError('Location request timed out. Move to an open area or check device GPS settings and retry.');
+          }
+          resolve(false);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
+      );
+    });
+  }, [sendLocationPing, refreshUser, notifyRealtimeChange]);
+
+  const stopLocationSharing = useCallback(async () => {
+    try {
+      await api.post('/tracking/ping/', { latitude: null, longitude: null });
+      await refreshUser();
+      notifyRealtimeChange();
+    } catch (err) {
+      console.error('Error disabling location share:', err);
+    }
+  }, [refreshUser, notifyRealtimeChange]);
+
+  const dismissLocationPrompt = useCallback(() => {
+    sessionStorage.setItem('kgf_loc_prompt_dismissed', '1');
+    setLocationPromptOpen(false);
+  }, []);
+
+  // Track browser geolocation permission status
+  useEffect(() => {
+    if (!('geolocation' in navigator)) {
+      setGpsPermissionState('UNAVAILABLE');
+      return;
+    }
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then((result) => {
+        setGpsPermissionState(result.state.toUpperCase());
+        result.onchange = () => {
+          setGpsPermissionState(result.state.toUpperCase());
+        };
+      }).catch(() => {
+        setGpsPermissionState('PROMPT');
+      });
+    } else {
+      setGpsPermissionState('PROMPT');
+    }
+  }, []);
+
+  // Show turn-on-location prompt when Sales Executive has an active session without GPS shared yet
+  useEffect(() => {
+    if (!token || !user) return;
+    if (user.role === 'SALES_EXECUTIVE') {
+      const dismissed = sessionStorage.getItem('kgf_loc_prompt_dismissed') === '1';
+      if (!user.gps_enabled && !dismissed) {
+        setLocationPromptOpen(true);
+      }
+    } else {
+      setLocationPromptOpen(false);
+    }
+  }, [token, user?.id, user?.role, user?.gps_enabled]);
+
+  // Global live location sharing loop for Sales Executives whenever location sharing or shift is enabled
+  useEffect(() => {
+    if (!token || user?.role !== 'SALES_EXECUTIVE') return;
+    if (!user?.gps_enabled && !user?.is_working) return;
+    if (!('geolocation' in navigator)) return;
+
+    const pushBackgroundPing = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          try {
+            await sendLocationPing(
+              {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+              },
+              user?.is_working ? 'PERIODIC_PING' : 'LIVE_SHARE',
+              user?.is_working ? 'Active shift telemetry' : 'Live shared location'
+            );
+          } catch {
+            // silent retry on next interval
+          }
+        },
+        (err) => {
+          if (err.code === 1) {
+            setGpsPermissionState('DENIED');
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+      );
+    };
+
+    pushBackgroundPing();
+    const interval = setInterval(pushBackgroundPing, 20000);
+    return () => clearInterval(interval);
+  }, [token, user?.role, user?.gps_enabled, user?.is_working, sendLocationPing]);
+
   const login = async (username, password) => {
     const res = await api.post('/accounts/login/', { username, password });
     const { access, refresh, user: userData } = res.data;
     localStorage.setItem('access_token', access);
     localStorage.setItem('refresh_token', refresh);
     localStorage.setItem('user', JSON.stringify(userData));
+    sessionStorage.removeItem('kgf_loc_prompt_dismissed');
     lastOverallVersionRef.current = null;
     lastMeSigRef.current = null;
     setToken(access);
     setUser(userData);
+    if (userData?.role === 'SALES_EXECUTIVE') {
+      setLocationPromptOpen(true);
+    } else {
+      setLocationPromptOpen(false);
+    }
     return userData;
   };
 
@@ -203,6 +399,15 @@ export const AuthProvider = ({ children }) => {
     logout,
     refreshUser,
     toggleWorkShift,
+    locationPromptOpen,
+    setLocationPromptOpen,
+    dismissLocationPrompt,
+    gpsPermissionState,
+    sharingLocation,
+    locationSharingError,
+    lastLocationSharedAt,
+    requestAndShareLocation,
+    stopLocationSharing,
     isAdmin: user?.role === 'ADMIN' || user?.is_superuser,
     isCoordinator: user?.role === 'COORDINATOR',
     isSalesExecutive: user?.role === 'SALES_EXECUTIVE',

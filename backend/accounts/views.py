@@ -166,6 +166,10 @@ def sync_version_view(request):
         end_m=Max('end_time'),
     )
     ping_agg = LocationPing.objects.aggregate(m=Max('id'), c=Count('id'))
+    gps_agg = User.objects.filter(status='ACTIVE').aggregate(
+        gps_on=Count('id', filter=Q(gps_enabled=True)),
+        gps_t=Max('last_location_time'),
+    )
 
     staff_rows = list(
         User.objects.order_by('id').values_list(
@@ -192,7 +196,11 @@ def sync_version_view(request):
     visit_sig = f"{visit_agg['c']}:{visit_agg['m'].isoformat() if visit_agg['m'] else 0}"
     target_sig = f"{target_agg['c']}:{target_agg['m'].isoformat() if target_agg['m'] else 0}"
     log_sig = f"{log_agg['c']}:{log_agg['m'] or 0}"
-    tracking_sig = f"{shift_agg['c']}:{shift_agg['active']}:{shift_agg['m'] or 0}:{shift_agg['end_m'].isoformat() if shift_agg['end_m'] else 0}:{ping_agg['m'] or 0}"
+    tracking_sig = (
+        f"{shift_agg['c']}:{shift_agg['active']}:{shift_agg['m'] or 0}:"
+        f"{shift_agg['end_m'].isoformat() if shift_agg['end_m'] else 0}:"
+        f"{ping_agg['m'] or 0}:{gps_agg['gps_on']}:{gps_agg['gps_t'].isoformat() if gps_agg['gps_t'] else 0}"
+    )
 
     dashboard_sig = f"{gold_sig}|{cash_sig}|{visit_sig}|{target_sig}|{staff_sig}|{log_sig}"
     overall_version = hashlib.md5(

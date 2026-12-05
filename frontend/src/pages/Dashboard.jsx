@@ -34,6 +34,7 @@ import {
 const Dashboard = ({ setCurrentTab }) => {
   const { user, isAdmin, isCoordinator, isSalesExecutive } = useAuth();
   const [stats, setStats] = useState(null);
+  const [liveLocations, setLiveLocations] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const fetchStats = async (silent = false) => {
@@ -48,12 +49,27 @@ const Dashboard = ({ setCurrentTab }) => {
     }
   };
 
+  const fetchLiveLocations = async () => {
+    if (!isAdmin && !isCoordinator) return;
+    try {
+      const res = await api.get('/tracking/live-locations/');
+      setLiveLocations(Array.isArray(res.data) ? res.data.filter((e) => e.role === 'SALES_EXECUTIVE') : []);
+    } catch (err) {
+      console.error('Error fetching shared live locations:', err);
+    }
+  };
+
   useEffect(() => {
     fetchStats();
-  }, []);
+    fetchLiveLocations();
+  }, [isAdmin, isCoordinator]);
 
   useRealtimeSync(['dashboard'], () => {
     fetchStats(true);
+  });
+
+  useRealtimeSync(['tracking'], () => {
+    fetchLiveLocations();
   });
 
   if (loading) {
@@ -260,6 +276,112 @@ const Dashboard = ({ setCurrentTab }) => {
               <Award className="w-5 h-5" />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Shared Live Executive Locations for Admin & Coordinator */}
+      {(isAdmin || isCoordinator) && (
+        <div className="p-5 rounded-xl bg-[#0b1329] border border-[#1a2c5b] shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-emerald-400" />
+                <span>Shared Sales Executive Live Locations</span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {isAdmin
+                  ? 'Real-time GPS coordinates shared by all Sales Executives after turning on location'
+                  : 'Real-time GPS coordinates shared by Sales Executives assigned to your team'}
+              </p>
+            </div>
+            <button
+              onClick={() => setCurrentTab('tracking')}
+              className="px-3 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Open Live GPS Map</span>
+            </button>
+          </div>
+
+          {liveLocations.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">No Sales Executives found in your scope yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {liveLocations.map((emp) => {
+                const hasCoords = emp.latitude !== null && emp.longitude !== null && emp.latitude !== undefined;
+                const isLive = Boolean(emp.gps_enabled || emp.is_working);
+                return (
+                  <div
+                    key={emp.id}
+                    className={`p-3.5 rounded-xl border text-xs transition ${
+                      isLive && hasCoords
+                        ? 'bg-emerald-950/20 border-emerald-500/40'
+                        : 'bg-[#070c18] border-[#1a2c5b]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-white">{emp.name}</p>
+                        <p className="text-[10px] text-amber-400 font-mono">{emp.employee_id}</p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isLive && hasCoords
+                            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                        }`}
+                      >
+                        {isLive && hasCoords ? '● Location Shared' : 'Location Off'}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 space-y-1 text-[11px] text-slate-400">
+                      <div className="flex items-center justify-between">
+                        <span>Coordinates:</span>
+                        <span className="font-mono text-slate-200">
+                          {hasCoords ? `${Number(emp.latitude).toFixed(5)}, ${Number(emp.longitude).toFixed(5)}` : 'Waiting for GPS'}
+                        </span>
+                      </div>
+                      {emp.assigned_coordinator_name && (
+                        <div className="flex items-center justify-between">
+                          <span>Coordinator:</span>
+                          <span className="text-slate-300 truncate max-w-[140px]">{emp.assigned_coordinator_name}</span>
+                        </div>
+                      )}
+                      {emp.last_location_time && (
+                        <div className="flex items-center justify-between">
+                          <span>Updated:</span>
+                          <span className="text-slate-300">
+                            {new Date(emp.last_location_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {hasCoords && (
+                      <div className="mt-3 pt-2 border-t border-[#1a2c5b]/60 flex items-center justify-between gap-2">
+                        <a
+                          href={`https://www.google.com/maps?q=${emp.latitude},${emp.longitude}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
+                        >
+                          <span>Google Maps</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </a>
+                        <button
+                          onClick={() => setCurrentTab('tracking')}
+                          className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold cursor-pointer"
+                        >
+                          Track on Map →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

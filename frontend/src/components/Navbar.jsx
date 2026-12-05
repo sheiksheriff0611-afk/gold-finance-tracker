@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 const Navbar = ({ currentTab, setCurrentTab, setMobileOpen }) => {
-  const { user, isSalesExecutive, toggleWorkShift, refreshUser } = useAuth();
+  const { user, isSalesExecutive, toggleWorkShift, refreshUser, requestAndShareLocation, sharingLocation } = useAuth();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsStatus, setGpsStatus] = useState('CHECKING'); // 'GRANTED', 'DENIED', 'UNAVAILABLE'
@@ -169,19 +169,44 @@ const Navbar = ({ currentTab, setCurrentTab, setMobileOpen }) => {
           {user && (
             <div className="flex items-center space-x-2">
               {/* GPS status chip */}
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0c1222] border border-[#1a2749] text-[11px]">
-                {user?.gps_enabled || gpsStatus === 'GRANTED' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isSalesExecutive && !sharingLocation) {
+                    requestAndShareLocation();
+                  }
+                }}
+                disabled={sharingLocation}
+                title={isSalesExecutive ? 'Click to turn on / refresh live GPS location' : 'GPS Status'}
+                className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0c1222] border text-[11px] transition ${
+                  user?.gps_enabled
+                    ? 'border-emerald-500/40'
+                    : isSalesExecutive
+                      ? 'border-amber-500/50 hover:bg-amber-950/30 cursor-pointer'
+                      : 'border-[#1a2749]'
+                }`}
+              >
+                {user?.gps_enabled ? (
+                  <>
+                    <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-emerald-300 font-medium">
+                      {sharingLocation ? 'Updating GPS...' : 'GPS Shared'}
+                    </span>
+                  </>
+                ) : gpsStatus === 'GRANTED' && !isSalesExecutive ? (
                   <>
                     <MapPin className="w-3.5 h-3.5 text-emerald-400" />
                     <span className="text-emerald-300 font-medium">GPS Ready</span>
                   </>
                 ) : (
                   <>
-                    <MapPinOff className="w-3.5 h-3.5 text-red-400" />
-                    <span className="text-red-300 font-medium">GPS Off</span>
+                    <MapPinOff className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="text-amber-300 font-medium">
+                      {isSalesExecutive ? (sharingLocation ? 'Sharing...' : 'Turn On GPS') : 'GPS Off'}
+                    </span>
                   </>
                 )}
-              </div>
+              </button>
 
               {/* Start / End Work Button */}
               {user?.is_working ? (
