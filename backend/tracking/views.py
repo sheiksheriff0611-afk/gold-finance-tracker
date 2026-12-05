@@ -59,7 +59,11 @@ def toggle_work_shift(request):
         user.save()
 
         # Close any lingering open shifts first to guarantee clean session
-        WorkShift.objects.filter(employee=user, is_active=True).update(is_active=False, end_time=now)
+        open_shift_ids = list(WorkShift.objects.filter(employee=user, is_active=True).values_list('id', flat=True))
+        if open_shift_ids:
+            WorkShift.objects.filter(id__in=open_shift_ids).update(is_active=False, end_time=now)
+            from gold_tracker import mongo_store
+            mongo_store.sync_queryset_to_mongo(WorkShift.objects.filter(id__in=open_shift_ids))
 
         # Create new WorkShift
         shift = WorkShift.objects.create(

@@ -150,6 +150,8 @@ def sync_version_view(request):
     Lightweight real-time change fingerprint across all modules.
     Enables instant UI synchronization whenever Admin or staff modify data.
     """
+    from gold_tracker import mongo_store
+    mongo_store.sync_if_remote_changed()
     user = request.user
 
     gold_agg = GoldCollection.objects.aggregate(m=Max('updated_at'), c=Count('id'))
@@ -197,14 +199,17 @@ def sync_version_view(request):
         f"{dashboard_sig}|{log_sig}|{tracking_sig}|{me_sig}".encode('utf-8')
     ).hexdigest()[:16]
 
+    from gold_tracker import mongo_store
+    mongo_ok = mongo_store.is_mongo_connected()
     db_engine = settings.DATABASES.get('default', {}).get('ENGINE', '')
     is_postgres = 'postgresql' in db_engine
+    active_engine = 'mongodb' if mongo_ok else ('postgresql' if is_postgres else 'sqlite3')
 
     return Response({
         'version': overall_version,
         'account_active': user.status != 'INACTIVE',
-        'db_engine': 'postgresql' if is_postgres else 'sqlite3',
-        'is_persistent_db': is_postgres,
+        'db_engine': active_engine,
+        'is_persistent_db': mongo_ok or is_postgres,
         'me': me_sig,
         'staff': staff_sig,
         'gold': f"{gold_sig}|{log_sig}",
@@ -222,10 +227,16 @@ def sync_version_view(request):
 @permission_classes([IsAuthenticated])
 def db_status_view(request):
     """Reports active database engine and user count for operational health checks."""
+    from gold_tracker import mongo_store
+    mongo_ok = mongo_store.is_mongo_connected(force=True)
     db_engine = settings.DATABASES.get('default', {}).get('ENGINE', '')
     is_postgres = 'postgresql' in db_engine
+    active_engine = 'mongodb' if mongo_ok else ('postgresql' if is_postgres else 'sqlite3')
     return Response({
-        'engine': 'postgresql' if is_postgres else 'sqlite3',
+        'engine': active_engine,
+        'mongo_configured': mongo_store.is_mongo_configured(),
+        'mongo_connected': mongo_ok,
+        'is_persistent_db': mongo_ok or is_postgres,
         'is_persistent_postgres': is_postgres,
         'total_users': User.objects.count(),
     })
@@ -392,6 +403,10 @@ def reassign_coordinator_view(request):
 
     updated_count = User.objects.filter(id__in=employee_ids, role='SALES_EXECUTIVE').update(
         assigned_coordinator=coordinator
+    )
+    from gold_tracker import mongo_store
+    mongo_store.sync_queryset_to_mongo(
+        User.objects.filter(id__in=employee_ids, role='SALES_EXECUTIVE')
     )
 
     coord_name = coordinator.get_full_name() or coordinator.username if coordinator else 'Unassigned'

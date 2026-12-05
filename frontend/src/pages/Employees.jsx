@@ -765,12 +765,21 @@ const Employees = () => {
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold text-rose-200">
-              Ephemeral SQLite Detected on Cloud Server — Attach PostgreSQL DATABASE_URL
+              Ephemeral SQLite Detected on Cloud Server — Connect MongoDB Atlas (MONGODB_URI)
             </p>
             <p className="text-rose-200/90 mt-0.5 leading-relaxed">
-              Your Render backend currently does not have a <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code> environment variable linked, so it is falling back to temporary container SQLite storage (which resets whenever Render restarts or sleeps). Add a Render PostgreSQL <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code> in Render Dashboard → Environment to persist employees permanently.
+              Your Render backend does not have <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> (or <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code>) configured yet, so it falls back to temporary container SQLite storage. Add your MongoDB Atlas connection string as <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> in Render Dashboard → Environment to persist employees permanently in MongoDB.
             </p>
           </div>
+        </div>
+      )}
+
+      {isAdmin && syncVersions && syncVersions.is_persistent_db === true && (
+        <div className="px-3.5 py-2 rounded-xl bg-emerald-950/50 border border-emerald-500/30 text-[11px] text-emerald-300 flex items-center gap-2">
+          <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span>
+            Permanent Cloud Database Active: <strong className="uppercase font-mono">{syncVersions.db_engine}</strong> — All employees and records are persisted automatically.
+          </span>
         </div>
       )}
 

@@ -76,14 +76,31 @@ TEMPLATES = [
 WSGI_APPLICATION = 'gold_tracker.wsgi.application'
 
 # Database Configuration
-# Supports PostgreSQL (Render/production via DATABASE_URL / POSTGRES_URL / DB_ENGINE=postgresql) and SQLite fallback
+# Supports MongoDB Atlas persistence (via MONGODB_URI / MONGO_URI / MONGO_URL / mongodb+srv DATABASE_URL),
+# PostgreSQL (via DATABASE_URL / POSTGRES_URL / DB_ENGINE=postgresql), and SQLite fallback
 import dj_database_url
 
-DATABASE_URL = (
+RAW_DB_URL = (
     os.getenv('DATABASE_URL')
     or os.getenv('POSTGRES_URL')
     or os.getenv('DB_URL')
-)
+    or ''
+).strip()
+
+MONGODB_URI = (
+    os.getenv('MONGODB_URI')
+    or os.getenv('MONGO_URI')
+    or os.getenv('MONGO_URL')
+    or (RAW_DB_URL if RAW_DB_URL.startswith(('mongodb://', 'mongodb+srv://')) else '')
+).strip()
+MONGODB_DB_NAME = (
+    os.getenv('MONGODB_DB_NAME')
+    or os.getenv('MONGO_DB_NAME')
+    or 'gold_finance_db'
+).strip()
+
+DATABASE_URL = '' if RAW_DB_URL.startswith(('mongodb://', 'mongodb+srv://')) else RAW_DB_URL
+
 if DATABASE_URL:
     is_local_pg = ('localhost' in DATABASE_URL or '127.0.0.1' in DATABASE_URL)
     ssl_req = False if is_local_pg or 'sslmode=' in DATABASE_URL else True

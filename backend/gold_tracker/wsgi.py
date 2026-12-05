@@ -8,7 +8,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'gold_tracker.settings')
 
 application = get_wsgi_application()
 
-# Automatically run any pending migrations & seed initial admin on boot
+# Automatically run any pending migrations, hydrate from MongoDB if configured, & seed admin on boot
 try:
     from django.core.management import call_command
     from django.db import connection
@@ -20,6 +20,14 @@ try:
         print(f"⚡ [STARTUP] Applying {len(plan)} pending database migration(s)...")
         call_command('migrate', interactive=False)
         print("✓ [STARTUP] All migrations applied successfully.")
+
+    from gold_tracker import mongo_store
+    hydrated = False
+    if mongo_store.is_mongo_configured() and mongo_store.has_mongo_users():
+        print("⚡ [STARTUP] Hydrating persistent records from MongoDB...")
+        hydrated = mongo_store.hydrate_from_mongo()
+        if hydrated:
+            print("✓ [STARTUP] MongoDB records hydrated successfully.")
 
     from accounts.models import User
     if not User.objects.filter(username='admin').exists():
@@ -36,5 +44,9 @@ try:
             admin_user.status = 'ACTIVE'
             admin_user.save()
             print("✓ [STARTUP] Superuser 'admin' created directly.")
+
+    if mongo_store.is_mongo_configured() and not hydrated:
+        print("⚡ [STARTUP] Mirroring initial records into MongoDB...")
+        mongo_store.push_all_to_mongo()
 except Exception as e:
     print(f"Startup database initialization notice: {e}")
