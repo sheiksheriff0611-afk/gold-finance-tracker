@@ -3,10 +3,12 @@ Persistent MongoDB Atlas / MongoDB storage & synchronization layer for Gold Fina
 Mirrors all 8 application models in real time to MongoDB collections and hydrates
 Django's runtime database on startup so data persists across cloud container restarts.
 """
+import re
 import threading
 import time
 from decimal import Decimal
 from datetime import datetime, date
+from urllib.parse import quote, unquote
 
 from django.conf import settings
 from django.db import connection, transaction
@@ -18,6 +20,7 @@ _client = None
 _is_hydrating = threading.local()
 _ping_cache = {'ts': 0.0, 'ok': False}
 _local_epoch = None
+_last_error = ''
 
 
 def _get_hydrating():
@@ -28,31 +31,72 @@ def _set_hydrating(val):
     _is_hydrating.active = val
 
 
+def _sanitize_error(err):
+    msg = re.sub(r'(mongodb(?:\+srv)?://)([^/@\s]+@)', r'\1***@', str(err))
+    return msg[:300]
+
+
+def _normalize_mongo_uri(raw_uri):
+    uri = (raw_uri or '').strip().strip('"').strip("'").strip()
+    for prefix in ('MONGODB_URI=', 'MONGO_URI=', 'MONGO_URL=', 'DATABASE_URL='):
+        if uri.startswith(prefix):
+            uri = uri[len(prefix):].strip().strip('"').strip("'").strip()
+            break
+    if '://' in uri and '@' in uri:
+        scheme, rest = uri.split('://', 1)
+        last_at = rest.rfind('@')
+        if last_at != -1:
+            userinfo = rest[:last_at]
+            host_and_rest = rest[last_at + 1:]
+            if ':' in userinfo:
+                user_part, pass_part = userinfo.split(':', 1)
+                if '<db_password>' in pass_part or '<password>' in pass_part:
+                    raise ValueError(
+                        'Your MONGODB_URI still contains the <db_password> placeholder. Replace it with your actual MongoDB Atlas password.'
+                    )
+                if '<username>' in user_part:
+                    raise ValueError(
+                        'Your MONGODB_URI still contains the <username> placeholder. Replace it with your actual MongoDB Atlas username.'
+                    )
+                if any(ch in user_part + pass_part for ch in '@:/?#[] '):
+                    user_part = quote(unquote(user_part), safe='')
+                    pass_part = quote(unquote(pass_part), safe='')
+                    uri = f"{scheme}://{user_part}:{pass_part}@{host_and_rest}"
+    return uri
+
+
+def get_last_error():
+    return _last_error
+
+
 def is_mongo_configured():
-    return bool(getattr(settings, 'MONGODB_URI', ''))
+    return bool((getattr(settings, 'MONGODB_URI', '') or '').strip())
 
 
 def get_mongo_db():
-    global _client
-    uri = getattr(settings, 'MONGODB_URI', '')
-    if not uri:
+    global _client, _last_error
+    raw_uri = getattr(settings, 'MONGODB_URI', '')
+    if not raw_uri:
         return None
 
     with _lock:
         if _client is None:
+            uri = _normalize_mongo_uri(raw_uri)
             from pymongo import MongoClient
             _client = MongoClient(
                 uri,
-                serverSelectionTimeoutMS=5000,
-                connectTimeoutMS=5000,
-                socketTimeoutMS=10000,
+                serverSelectionTimeoutMS=8000,
+                connectTimeoutMS=8000,
+                socketTimeoutMS=12000,
             )
         db_name = getattr(settings, 'MONGODB_DB_NAME', 'gold_finance_db') or 'gold_finance_db'
         return _client[db_name]
 
 
 def is_mongo_connected(force=False):
+    global _client, _last_error
     if not is_mongo_configured():
+        _last_error = ''
         return False
     now = time.monotonic()
     if not force and (now - _ping_cache['ts']) < 15.0:
@@ -62,10 +106,14 @@ def is_mongo_connected(force=False):
         db.command('ping')
         _ping_cache['ts'] = now
         _ping_cache['ok'] = True
+        _last_error = ''
         return True
-    except Exception:
+    except Exception as e:
         _ping_cache['ts'] = now
         _ping_cache['ok'] = False
+        _last_error = _sanitize_error(e)
+        with _lock:
+            _client = None
         return False
 
 

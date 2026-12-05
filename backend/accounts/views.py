@@ -201,6 +201,7 @@ def sync_version_view(request):
 
     from gold_tracker import mongo_store
     mongo_ok = mongo_store.is_mongo_connected()
+    mongo_cfg = mongo_store.is_mongo_configured()
     db_engine = settings.DATABASES.get('default', {}).get('ENGINE', '')
     is_postgres = 'postgresql' in db_engine
     active_engine = 'mongodb' if mongo_ok else ('postgresql' if is_postgres else 'sqlite3')
@@ -210,6 +211,8 @@ def sync_version_view(request):
         'account_active': user.status != 'INACTIVE',
         'db_engine': active_engine,
         'is_persistent_db': mongo_ok or is_postgres,
+        'mongo_configured': mongo_cfg,
+        'mongo_error': mongo_store.get_last_error() if (user.role == 'ADMIN' and mongo_cfg and not mongo_ok) else '',
         'me': me_sig,
         'staff': staff_sig,
         'gold': f"{gold_sig}|{log_sig}",
@@ -236,6 +239,7 @@ def db_status_view(request):
         'engine': active_engine,
         'mongo_configured': mongo_store.is_mongo_configured(),
         'mongo_connected': mongo_ok,
+        'mongo_error': mongo_store.get_last_error() if not mongo_ok else '',
         'is_persistent_db': mongo_ok or is_postgres,
         'is_persistent_postgres': is_postgres,
         'total_users': User.objects.count(),

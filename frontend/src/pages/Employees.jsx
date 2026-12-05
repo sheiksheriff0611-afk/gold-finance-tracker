@@ -765,10 +765,28 @@ const Employees = () => {
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold text-rose-200">
-              Ephemeral SQLite Detected on Cloud Server — Connect MongoDB Atlas (MONGODB_URI)
+              {syncVersions.mongo_configured
+                ? 'MongoDB Connection Failed on Cloud Server — Falling Back to Temporary SQLite'
+                : 'Ephemeral SQLite Detected on Cloud Server — Connect MongoDB Atlas (MONGODB_URI)'}
             </p>
             <p className="text-rose-200/90 mt-0.5 leading-relaxed">
-              Your Render backend does not have <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> (or <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code>) configured yet, so it falls back to temporary container SQLite storage. Add your MongoDB Atlas connection string as <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> in Render Dashboard → Environment to persist employees permanently in MongoDB.
+              {syncVersions.mongo_configured ? (
+                <>
+                  <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> is set on Render, but the server could not connect to MongoDB Atlas.{' '}
+                  {syncVersions.mongo_error && (
+                    <span className="block mt-1 px-2 py-1 rounded bg-black/40 font-mono text-[11px] text-amber-200 break-all">
+                      Reason: {syncVersions.mongo_error}
+                    </span>
+                  )}
+                  <span className="block mt-1">
+                    Check: (1) Replace <code className="px-1 py-0.5 rounded bg-black/40 font-mono">&lt;db_password&gt;</code> with your real password, (2) in MongoDB Atlas → Network Access add <code className="px-1 py-0.5 rounded bg-black/40 font-mono">0.0.0.0/0</code>, and (3) ensure there are no extra quotes around the URI in Render Environment.
+                  </span>
+                </>
+              ) : (
+                <>
+                  Your Render backend does not have <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> (or <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code>) configured yet, so it falls back to temporary container SQLite storage. Add your MongoDB Atlas connection string as <code className="px-1 py-0.5 rounded bg-black/40 font-mono">MONGODB_URI</code> in Render Dashboard → Environment to persist employees permanently in MongoDB.
+                </>
+              )}
             </p>
           </div>
         </div>
