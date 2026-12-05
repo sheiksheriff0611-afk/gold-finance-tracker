@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Lock, User, ShieldCheck, ArrowRight, AlertCircle, Sparkles, Loader2 } from 'lucide-react';
-import api from '../api';
+import { Lock, User, ShieldCheck, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 
 const Login = () => {
   const { login } = useAuth();
@@ -27,29 +26,6 @@ const Login = () => {
     } catch (err) {
       clearTimeout(slowTimer);
       setError(err.response?.data?.error || 'Invalid credentials. Please verify your login details.');
-    } finally {
-      clearTimeout(slowTimer);
-      setLoading(false);
-      setStatusMsg('');
-    }
-  };
-
-  const handleQuickLogin = async (u, p) => {
-    setUsername(u);
-    setPassword(p);
-    setError('');
-    setLoading(true);
-    setStatusMsg(`Signing in as ${u}...`);
-
-    const slowTimer = setTimeout(() => {
-      setStatusMsg('Waking cloud server & authenticating...');
-    }, 1500);
-
-    try {
-      await login(u, p);
-    } catch (err) {
-      clearTimeout(slowTimer);
-      setError(err.response?.data?.error || 'Login failed. Please check backend connection.');
     } finally {
       clearTimeout(slowTimer);
       setLoading(false);
@@ -151,40 +127,6 @@ const Login = () => {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Login Preset Roles */}
-          <div className="mt-6 pt-5 border-t border-[#1a2749]">
-            <p className="text-[11px] text-center text-slate-400 mb-2.5 flex items-center justify-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-red-400" />
-              <span>Select Demo Role to Test Immediately:</span>
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleQuickLogin('admin', 'admin123')}
-                className="py-1.5 px-2 rounded-lg bg-[#121b33] hover:bg-[#1a2749] border border-[#1a2749] hover:border-red-500/50 text-[11px] font-semibold text-red-300 transition text-center cursor-pointer disabled:opacity-50"
-              >
-                Admin
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleQuickLogin('coordinator1', 'coord123')}
-                className="py-1.5 px-2 rounded-lg bg-[#121b33] hover:bg-[#1a2749] border border-[#1a2749] hover:border-red-500/50 text-[11px] font-semibold text-red-300 transition text-center cursor-pointer disabled:opacity-50"
-              >
-                Coordinator
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleQuickLogin('executive1', 'exec123')}
-                className="py-1.5 px-2 rounded-lg bg-[#121b33] hover:bg-[#1a2749] border border-[#1a2749] hover:border-red-500/50 text-[11px] font-semibold text-red-300 transition text-center cursor-pointer disabled:opacity-50"
-              >
-                Sales Exec
-              </button>
-            </div>
-          </div>
         </div>
 
         {/* Security watermark */}
