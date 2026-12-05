@@ -8,16 +8,18 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'gold_tracker.settings')
 
 application = get_wsgi_application()
 
-# Automatically run migrations & seed admin on boot if tables do not exist
+# Automatically run any pending migrations & seed initial admin on boot
 try:
     from django.core.management import call_command
     from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
 
-    tables = connection.introspection.table_names()
-    if 'accounts_user' not in tables:
-        print("⚡ [STARTUP] Initializing database tables via migrations...")
+    executor = MigrationExecutor(connection)
+    plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
+    if plan:
+        print(f"⚡ [STARTUP] Applying {len(plan)} pending database migration(s)...")
         call_command('migrate', interactive=False)
-        print("✓ [STARTUP] Migrations applied successfully.")
+        print("✓ [STARTUP] All migrations applied successfully.")
 
     from accounts.models import User
     if not User.objects.filter(username='admin').exists():

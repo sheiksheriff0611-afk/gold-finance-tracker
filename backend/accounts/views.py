@@ -7,10 +7,12 @@ from django.contrib.auth import authenticate
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
+from django.conf import settings
 
 from .models import User, EmployeeTarget
 from .serializers import (
@@ -195,9 +197,14 @@ def sync_version_view(request):
         f"{dashboard_sig}|{log_sig}|{tracking_sig}|{me_sig}".encode('utf-8')
     ).hexdigest()[:16]
 
+    db_engine = settings.DATABASES.get('default', {}).get('ENGINE', '')
+    is_postgres = 'postgresql' in db_engine
+
     return Response({
         'version': overall_version,
         'account_active': user.status != 'INACTIVE',
+        'db_engine': 'postgresql' if is_postgres else 'sqlite3',
+        'is_persistent_db': is_postgres,
         'me': me_sig,
         'staff': staff_sig,
         'gold': f"{gold_sig}|{log_sig}",
@@ -208,6 +215,19 @@ def sync_version_view(request):
         'tracking': f"{tracking_sig}|{staff_sig}|{visit_sig}|{gold_sig}|{cash_sig}",
         'dashboard': dashboard_sig,
         'reports': dashboard_sig,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def db_status_view(request):
+    """Reports active database engine and user count for operational health checks."""
+    db_engine = settings.DATABASES.get('default', {}).get('ENGINE', '')
+    is_postgres = 'postgresql' in db_engine
+    return Response({
+        'engine': 'postgresql' if is_postgres else 'sqlite3',
+        'is_persistent_postgres': is_postgres,
+        'total_users': User.objects.count(),
     })
 
 
@@ -245,8 +265,15 @@ def change_password_view(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+class LargeResultsPagination(PageNumberPagination):
+    page_size = 500
+    page_size_query_param = 'page_size'
+    max_page_size = 2000
+
+
 class EmployeeViewSet(viewsets.ModelViewSet):
     serializer_class = UserSerializer
+    pagination_class = LargeResultsPagination
 
     def get_permissions(self):
         if self.action in ['create', 'destroy']:
@@ -254,6 +281,23 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         elif self.action in ['update', 'partial_update']:
             return [IsCoordinatorOrAdmin()]
         return [IsAuthenticated()]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        read_serializer = UserSerializer(serializer.instance)
+        headers = self.get_success_headers(read_serializer.data)
+        return Response(read_serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        instance.refresh_from_db()
+        return Response(UserSerializer(instance).data)
 
     def get_queryset(self):
         user = self.request.user
@@ -528,6 +572,7 @@ def coordinator_list_view(request):
 
 class EmployeeTargetViewSet(viewsets.ModelViewSet):
     serializer_class = EmployeeTargetSerializer
+    pagination_class = LargeResultsPagination
 
     def get_permissions(self):
         if self.action in ['create', 'update', 'partial_update', 'destroy']:

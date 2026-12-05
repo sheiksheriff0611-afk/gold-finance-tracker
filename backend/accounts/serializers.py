@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
@@ -40,15 +41,61 @@ class UserCreateUpdateSerializer(serializers.ModelSerializer):
             'address', 'city', 'branch', 'joining_date', 'profile_photo', 'assigned_coordinator', 'status'
         ]
 
+    def validate_username(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Username is required.")
+        qs = User.objects.filter(username__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An employee with this username already exists.")
+        return cleaned
+
+    def validate_email(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            return ''
+        qs = User.objects.filter(email__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An employee with this email address already exists.")
+        return cleaned
+
+    def validate_employee_id(self, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        if not cleaned:
+            return None
+        qs = User.objects.filter(employee_id__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An employee with this Employee ID already exists.")
+        return cleaned
+
+    def validate_assigned_coordinator(self, value):
+        if value and value.role != 'COORDINATOR':
+            raise serializers.ValidationError("Assigned supervisor must have the Project Coordinator role.")
+        return value
+
     def validate(self, attrs):
+        for field in ['first_name', 'last_name', 'phone', 'city', 'branch', 'pan_or_aadhaar', 'emergency_contact']:
+            if field in attrs and isinstance(attrs[field], str):
+                attrs[field] = attrs[field].strip()
+
         role = attrs.get('role', getattr(self.instance, 'role', 'SALES_EXECUTIVE'))
         if role in ['COORDINATOR', 'ADMIN']:
             attrs['assigned_coordinator'] = None
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         password = validated_data.pop('password', None)
         user = User(**validated_data)
+        user.is_active = True
         if password:
             user.set_password(password)
         else:
@@ -56,6 +103,7 @@ class UserCreateUpdateSerializer(serializers.ModelSerializer):
         user.save()
         return user
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         password = validated_data.pop('password', None)
         for attr, value in validated_data.items():

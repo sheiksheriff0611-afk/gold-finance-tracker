@@ -225,7 +225,7 @@ const DEFAULT_CITIES_BRANCHES = [
 ];
 
 const Employees = () => {
-  const { user, isAdmin, isCoordinator } = useAuth();
+  const { user, isAdmin, isCoordinator, syncVersions } = useAuth();
   const [activeTab, setActiveTab] = useState('directory'); // 'directory', 'coordinators', 'create_coordinator'
   const [citiesBranches, setCitiesBranches] = useState(DEFAULT_CITIES_BRANCHES);
 
@@ -233,6 +233,7 @@ const Employees = () => {
   const [employees, setEmployees] = useState([]);
   const [coordinators, setCoordinators] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -290,16 +291,19 @@ const Employees = () => {
     }
   };
 
-  const fetchEmployees = async (silent = false) => {
+  const fetchEmployees = async (silent = false, overrideParams = null) => {
     if (!silent) setLoading(true);
+    setFetchError('');
     try {
-      const params = {};
-      if (search) params.search = search;
-      if (roleFilter) params.role = roleFilter;
-      if (statusFilter) params.status = statusFilter;
+      const params = overrideParams !== null ? { ...overrideParams, page_size: 500 } : { page_size: 500 };
+      if (overrideParams === null) {
+        if (search) params.search = search;
+        if (roleFilter) params.role = roleFilter;
+        if (statusFilter) params.status = statusFilter;
+      }
 
       const res = await api.get('/accounts/employees/', { params });
-      const list = res.data.results || res.data;
+      const list = Array.isArray(res.data) ? res.data : (res.data.results || []);
       setEmployees(list);
       if (detailModalOpen && selectedEmp?.id) {
         const refreshed = list.find((e) => e.id === selectedEmp.id);
@@ -311,8 +315,11 @@ const Employees = () => {
             .catch(() => {});
         }
       }
+      return list;
     } catch (err) {
       console.error('Failed to load employees:', err);
+      setFetchError(err.response?.data?.detail || 'Could not retrieve employees from database. Please retry.');
+      return null;
     } finally {
       if (!silent) setLoading(false);
     }
@@ -464,38 +471,83 @@ const Employees = () => {
     }
   };
 
+  const formatApiError = (err, fallback) => {
+    const data = err.response?.data;
+    if (!data) return err.message || fallback;
+    if (typeof data === 'string') return data;
+    if (data.detail) return data.detail;
+    if (data.error) return data.error;
+    if (typeof data === 'object') {
+      return Object.entries(data)
+        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.join(', ') : v}`)
+        .join(' | ');
+    }
+    return fallback;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setErrorMsg('');
 
     try {
-      const payload = { ...formData };
+      const payload = {
+        ...formData,
+        username: (formData.username || '').trim(),
+        first_name: (formData.first_name || '').trim(),
+        last_name: (formData.last_name || '').trim(),
+        email: (formData.email || '').trim(),
+        phone: (formData.phone || '').trim(),
+      };
       if (payload.role === 'COORDINATOR' || payload.role === 'ADMIN' || !payload.assigned_coordinator) {
         payload.assigned_coordinator = null;
       }
       if (!payload.password) {
         delete payload.password;
       }
+      if (!payload.joining_date) {
+        payload.joining_date = null;
+      }
 
       if (editEmp) {
         await api.patch(`/accounts/employees/${editEmp.id}/`, payload);
-        setSuccessMsg(`Staff details for ${formData.first_name || formData.username} updated successfully.`);
+        setSuccessMsg(`Staff details for ${payload.first_name || payload.username} updated and saved to database.`);
+        setModalOpen(false);
+        await Promise.all([
+          fetchEmployees(true),
+          fetchCoordinators(),
+          activeTab === 'coordinators' ? fetchCoordinatorWorkload(true) : Promise.resolve(),
+        ]);
       } else {
         const res = await api.post('/accounts/employees/', payload);
         const createdCode = res.data?.employee_id || '';
-        setSuccessMsg(
+        const roleLabel =
           payload.role === 'COORDINATOR'
-            ? `Project Coordinator created successfully! Assigned ID: ${createdCode}`
-            : `Sales Executive created successfully! Assigned ID: ${createdCode}`
-        );
+            ? 'Project Coordinator'
+            : payload.role === 'ADMIN'
+            ? 'Administrator'
+            : 'Sales Executive';
+        setSuccessMsg(`${roleLabel} saved permanently to database! Assigned ID: ${createdCode}`);
+        setModalOpen(false);
+        if (activeTab === 'create_coordinator') {
+          setActiveTab('coordinators');
+        }
+        // Clear filters if active so newly created employee is immediately retrieved and visible
+        const hadFilters = Boolean(search || roleFilter || statusFilter);
+        if (hadFilters) {
+          setSearch('');
+          setRoleFilter('');
+          setStatusFilter('');
+        }
+        await Promise.all([
+          fetchEmployees(true, hadFilters ? {} : null),
+          fetchCoordinators(),
+          fetchCoordinatorWorkload(true),
+        ]);
       }
-      setModalOpen(false);
-      fetchEmployees();
-      fetchCoordinators();
-      if (activeTab === 'coordinators') fetchCoordinatorWorkload();
     } catch (err) {
-      setErrorMsg(JSON.stringify(err.response?.data || 'Failed to save employee.'));
+      setErrorMsg(formatApiError(err, 'Failed to save employee record to database.'));
     } finally {
       setSaving(false);
     }
@@ -701,6 +753,39 @@ const Employees = () => {
             <span>{successMsg}</span>
           </div>
           <button onClick={() => setSuccessMsg('')} className="text-emerald-400 font-bold">✕</button>
+        </div>
+      )}
+
+      {isAdmin &&
+        syncVersions &&
+        syncVersions.is_persistent_db === false &&
+        typeof window !== 'undefined' &&
+        !['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+        <div className="p-3.5 rounded-xl bg-rose-950/80 border border-rose-500/60 text-xs text-rose-100 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold text-rose-200">
+              Ephemeral SQLite Detected on Cloud Server — Attach PostgreSQL DATABASE_URL
+            </p>
+            <p className="text-rose-200/90 mt-0.5 leading-relaxed">
+              Your Render backend currently does not have a <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code> environment variable linked, so it is falling back to temporary container SQLite storage (which resets whenever Render restarts or sleeps). Add a Render PostgreSQL <code className="px-1 py-0.5 rounded bg-black/40 font-mono">DATABASE_URL</code> in Render Dashboard → Environment to persist employees permanently.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {fetchError && (
+        <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-500/50 flex items-center justify-between text-xs text-rose-200">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{fetchError}</span>
+          </div>
+          <button
+            onClick={() => fetchEmployees()}
+            className="px-3 py-1 rounded bg-rose-800 hover:bg-rose-700 text-white font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       )}
 

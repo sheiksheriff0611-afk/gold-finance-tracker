@@ -76,18 +76,26 @@ TEMPLATES = [
 WSGI_APPLICATION = 'gold_tracker.wsgi.application'
 
 # Database Configuration
-# Supports PostgreSQL (Render/production via DATABASE_URL or env vars) and SQLite (zero-config fallback)
+# Supports PostgreSQL (Render/production via DATABASE_URL / POSTGRES_URL / DB_ENGINE=postgresql) and SQLite fallback
 import dj_database_url
 
-DATABASE_URL = os.getenv('DATABASE_URL')
+DATABASE_URL = (
+    os.getenv('DATABASE_URL')
+    or os.getenv('POSTGRES_URL')
+    or os.getenv('DB_URL')
+)
 if DATABASE_URL:
+    is_local_pg = ('localhost' in DATABASE_URL or '127.0.0.1' in DATABASE_URL)
+    ssl_req = False if is_local_pg or 'sslmode=' in DATABASE_URL else True
     DATABASES = {
         'default': dj_database_url.config(
             default=DATABASE_URL,
             conn_max_age=600,
             conn_health_checks=True,
+            ssl_require=ssl_req,
         )
     }
+    IS_POSTGRES_CONFIGURED = 'postgresql' in DATABASES['default'].get('ENGINE', '')
 elif os.getenv('DB_ENGINE', 'sqlite').lower() == 'postgresql':
     DATABASES = {
         'default': {
@@ -97,8 +105,11 @@ elif os.getenv('DB_ENGINE', 'sqlite').lower() == 'postgresql':
             'PASSWORD': os.getenv('DB_PASSWORD', 'postgres'),
             'HOST': os.getenv('DB_HOST', 'localhost'),
             'PORT': os.getenv('DB_PORT', '5432'),
+            'CONN_MAX_AGE': 600,
+            'CONN_HEALTH_CHECKS': True,
         }
     }
+    IS_POSTGRES_CONFIGURED = True
 else:
     DATABASES = {
         'default': {
@@ -107,6 +118,7 @@ else:
             'CONN_MAX_AGE': 600,
         }
     }
+    IS_POSTGRES_CONFIGURED = False
 
 # Optimized Password Hasher (100,000 iterations for lightning-fast cloud verification while maintaining high security)
 from django.contrib.auth.hashers import PBKDF2PasswordHasher
